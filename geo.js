@@ -37,7 +37,7 @@ const streets = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{
   attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>'
 });
 const modernPoints=L.layerGroup();
-for(const [name,at] of [['福田口岸 · 交付点',[22.518425,114.064321]],['梅林关站',[22.597202306,114.048275806]]]){
+for(const [name,at] of [['福田口岸 · 交付點',[22.518425,114.064321]],['梅林關站',[22.597202306,114.048275806]]]){
   L.marker(at,{title:name,alt:name,icon:L.divIcon({className:'sq',iconSize:[9,9],iconAnchor:[4.5,4.5]})})
     .bindTooltip(name,{direction:'right',className:'landmark-name'}).bindPopup(name).addTo(modernPoints);
 }
@@ -55,22 +55,22 @@ function focusArea(area){
 function walkStatus(){
   if(streetMode)return;
   elem('walk-key').dataset.detail=String(map.getZoom()>=15);
-  if(map.getZoom()===map.getMinZoom()){updateState('试玩范围 · 北至梅林关外，南至深圳河口岸一带。');return}
-  if(!walking.covers(map.getCenter())){updateState('此处显示现地路网参照。');return}
+  if(map.getZoom()===map.getMinZoom()){updateState('試玩範圍 · 北至梅林關外，南至深圳河口岸一帶。');return}
+  if(!walking.covers(map.getCenter())){updateState('此處顯示現地路網參照。');return}
   const z=map.getZoom();
-  updateState(z<15?'放大查看街巷与山径。':z<16?'梅林山地浅线为等高线，短虚线为现地山径。':'点路段可对照今名。');
+  updateState(z<15?'放大查看街巷與山徑。':z<16?'梅林山地淺線為等高線，短虛線為現地山徑。':'點路段可對照今名。');
 }
 function layerMode(on){
   streetMode=on;map.closePopup();
-  if(on){context.remove();walking.disable();modernPoints.addTo(map);map.attributionControl.removeAttribution(osmAttribution);tileIssue=false;streets.addTo(map);updateState('正在加载街道图…')}
+  if(on){context.remove();walking.disable();modernPoints.addTo(map);map.attributionControl.removeAttribution(osmAttribution);tileIssue=false;streets.addTo(map);updateState('正在載入街道圖…')}
   else{streets.remove();modernPoints.remove();context.addTo(map);walking.enable();map.attributionControl.addAttribution(osmAttribution);walkStatus()}
   map.fire('basemapchange');
   elem('walk-key').hidden=on;
   elem('simple').setAttribute('aria-pressed',String(!on));elem('street').setAttribute('aria-pressed',String(on));
 }
 streets.on('loading',()=>{tileIssue=false});
-streets.on('tileerror',()=>{tileIssue=true;if(streetMode){updateState('部分图块未载入，可切回 1994 简图。')}});
-streets.on('load',()=>{if(streetMode&&!tileIssue){updateState('街道图 · OpenStreetMap')}});
+streets.on('tileerror',()=>{tileIssue=true;if(streetMode){updateState('部分圖塊未載入，可切回 1994 簡圖。')}});
+streets.on('load',()=>{if(streetMode&&!tileIssue){updateState('街道圖 · OpenStreetMap')}});
 elem('street').onclick=()=>{if(streetMode)streets.remove();layerMode(true)};
 elem('simple').onclick=()=>{if(streetMode)layerMode(false)};
 elem('area').onchange=e=>focusArea(e.target.value);
@@ -81,25 +81,25 @@ function displayFix(position){
   const point=L.latLng(latest.latitude,latest.longitude);
   if(!playBounds.contains(point)){
     if(dot){dot.remove();accuracy.remove();dot=null}
-    updateState('当前位置在试玩范围外，可继续浏览地图。');return;
+    updateState('當前位置在試玩範圍外，可繼續瀏覽地圖。');return;
   }
   if(!dot){
     accuracy=L.circle(point,{radius:latest.accuracy,color:'#333',weight:1,fillColor:'#333',fillOpacity:.06,interactive:false}).addTo(map);
     dot=L.circleMarker(point,{radius:6,color:'#fff',weight:2,fillColor:'#111',fillOpacity:1}).bindTooltip('我的位置').addTo(map);
   }else{accuracy.setLatLng(point).setRadius(latest.accuracy);dot.setLatLng(point)}
   if(follow)map.setView(point,Math.max(16,map.getZoom()),{animate:false});
-  updateState('定位精度约 ±'+Math.round(latest.accuracy)+' 米'+(!streetMode&&!walking.covers(point)?' · 当前位置在步行简图范围外，可切换今日街图。':''));
+  updateState('定位精度約 ±'+Math.round(latest.accuracy)+' 米'+(!streetMode&&!walking.covers(point)?' · 當前位置在步行簡圖範圍外，可切換今日街圖。':''));
 }
 function stopWatch(){if(watch!==null){navigator.geolocation.clearWatch(watch);watch=null}}
 function locate(){
-  if(!navigator.geolocation){updateState('此浏览器未提供定位，可继续浏览地图。');return}
+  if(!navigator.geolocation){updateState('此瀏覽器未提供定位，可繼續瀏覽地圖。');return}
   follow=true;
   if(watch!==null&&latest){displayFix({coords:latest});return}
   if(watch!==null)return;
-  updateState('正在获取手机位置…');
+  updateState('正在獲取手機位置…');
   watch=navigator.geolocation.watchPosition(displayFix,error=>{
     stopWatch();latest=null;
-    updateState(error.code===1?'定位权限未开启，可在浏览器中允许后再点「我的位置」。':'暂时无法取得位置，可重试。');
+    updateState(error.code===1?'定位權限未開啓，可在瀏覽器中允許後再點「我的位置」。':'暫時無法取得位置，可重試。');
   },{enableHighAccuracy:true,maximumAge:0,timeout:15000});
 }
 elem('locate').onclick=locate;
@@ -117,7 +117,7 @@ else if(embedded&&query.has('field')){
  const layer=L.layerGroup().addTo(map);let picking=false,self=null;
  function send(type,extra={}){parent.postMessage({type,...extra},location.origin)}
  elem('locate').textContent='角色位置';
- elem('locate').onclick=()=>{if(self&&playBounds.contains(self))map.setView(self,Math.max(16,map.getZoom()));else updateState('当前角色在范围外或正在等待定位。')};
+ elem('locate').onclick=()=>{if(self&&playBounds.contains(self))map.setView(self,Math.max(16,map.getZoom()));else updateState('當前角色在範圍外或正在等待定位。')};
  window.addEventListener('message',e=>{
   if(e.origin!==location.origin||e.source!==parent||e.data?.type!=='field')return;
   const data=e.data;picking=data.pick;layer.clearLayers();self=null;
@@ -135,7 +135,7 @@ else if(embedded&&query.has('field')){
    if(a.label){const label=document.createElement('span');label.textContent=a.label;marker.bindTooltip(label)}
   }
   if(data.focus&&self&&playBounds.contains(self))map.setView(self,Math.max(15,map.getZoom()),{animate:false});
-  if(picking)updateState(picking==='rendezvous'?'轻点关内地点，与男孩约定碰头位置。':picking==='verify'?'点选你实际站立的参照位置。':'轻点地图，为当前角色放置模拟坐标。');
+  if(picking)updateState(picking==='rendezvous'?'輕點關內地點，與男孩約定碰頭位置。':picking==='verify'?'點選你實際站立的參照位置。':'輕點地圖，為當前角色放置模擬坐標。');
  });
  map.on('click',e=>{if(picking&&playBounds.contains(e.latlng))send('field-pick',{p:[e.latlng.lat,e.latlng.lng]})});
  send('field-ready');
@@ -146,8 +146,8 @@ const borderPane=map.createPane('borderLines');
 borderPane.style.zIndex='410';borderPane.style.pointerEvents='none';
 const borderRenderer=L.svg({pane:'borderLines',padding:.25});
 const borders=[
- {title:'二线关 · 约略走向',sides:['关外','关内'],lines:[secondLine],south:false},
- {title:'深港分界 · 旧河道示意',sides:['深圳','香港'],lines:[streetMode?portBoundary:historicalPortLine],south:true}
+ {title:'二線關 · 約略走向',sides:['關外','關內'],lines:[secondLine],south:false},
+ {title:'深港分界 · 舊河道示意',sides:['深圳','香港'],lines:[streetMode?portBoundary:historicalPortLine],south:true}
 ];
 for(const border of borders){
  const style={pane:'borderLines',renderer:borderRenderer,interactive:false,lineCap:'butt',lineJoin:'round',opacity:1};
@@ -183,7 +183,7 @@ function switchBorder(){
  const border=borders[1];
  border.lines=[streetMode?portBoundary:historicalPortLine];
  for(const stroke of border.strokes)stroke.setLatLngs(border.lines);
- border.label.setContent(streetMode?'深圳 · 深港分界（今日）':'深圳 · 深港分界（旧河道示意）');
+ border.label.setContent(streetMode?'深圳 · 深港分界（今日）':'深圳 · 深港分界（舊河道示意）');
  labelBorders();
 }
 map.on('basemapchange',switchBorder);

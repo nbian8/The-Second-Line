@@ -10,7 +10,7 @@ const boundary='M22 149 L41 154 55 148 65 146 74 151 85 157 95 158 105 169 114 1
 function task(p,label,offset=18){return '<g transform="translate('+p.join(' ')+')"><rect class="task" x="-4.5" y="-4.5" width="9" height="9"/><text text-anchor="middle" y="'+offset+'">'+label+'</text></g>'}
 function drawChart(markers=[],mode='play'){
  const basemap='<g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="'+outline+'" stroke="#707070" stroke-width="1.4"/><path d="'+boundary+'" stroke="#151515" stroke-width="3.7"/></g>';
- const stations=mode==='ready'?'':sites.cargo.map((p,i)=>task(p,'站'+['一','二','三','四','五'][i],i%2===0?-13:24)).join('')+task(sites.port,'交付点',25);
+ const stations=mode==='ready'?'':sites.cargo.map((p,i)=>task(p,'站'+['一','二','三','四','五'][i],i%2===0?-13:24)).join('')+task(sites.port,'交付點',25);
  const dots=markers.map(m=>m.task?task(m.p,m.task,m.offset):'<g transform="translate('+m.p.join(' ')+')">'+(m.me?'<circle r="12" fill="none" stroke="'+m.c+'" stroke-width="1.6"/>':'')+'<circle '+(m.win?'class="win-dot" ':'')+'r="6.6" fill="'+m.c+'" stroke="'+(m.win?'#111':'#fafafa')+'" stroke-width="1.3"/></g>').join('');
- return '<div class="chartwrap"><svg class="chart" viewBox="0 55 680 295" preserveAspectRatio="xMidYMid meet" role="img" aria-label="二线关游戏示意图，自身定位点有外环">'+basemap+stations+dots+'</svg></div>';
+ return '<div class="chartwrap"><svg class="chart" viewBox="0 55 680 295" preserveAspectRatio="xMidYMid meet" role="img" aria-label="二線關遊戲示意圖，自身定位點有外環">'+basemap+stations+dots+'</svg></div>';
 }
