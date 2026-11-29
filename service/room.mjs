@@ -23,12 +23,24 @@ function state(s,t){
  for(const r of roles){const f=member(s,r)?.fix;g.pos[r]=freshFix(f,t)?f.p:away(r)}
  return g
 }
-function tick(s,t){const g=state(s,t);if(!s.started||s.end)return;advance(g,Math.max(0,Math.floor((t-s.started)/1000)-g.sec));s.end=g.end}
+function elapsedMs(s,t){return Math.max(0,(s.pausedAt??t)-s.started-(s.pausedMs||0))}
+function tick(s,t){const g=state(s,t);if(!s.started||s.end||s.pausedAt!=null)return;advance(g,Math.max(0,Math.floor(elapsedMs(s,t)/1000)-g.sec));s.end=g.end}
 function command(s,m,a,b,t){
  tick(s,t);const g=s.game,r=m.role
+ if(a==='pause'||a==='resume'){
+  check(r==='admin'&&s.started&&!s.end,'僅管理員可暫停或繼續進行中的遊戲')
+  if(a==='pause'&&s.pausedAt==null){s.pausedAt=t;note(s,'管理員暫停遊戲',t)}
+  if(a==='resume'&&s.pausedAt!=null){
+   s.pausedMs=(s.pausedMs||0)+Math.max(0,t-s.pausedAt);delete s.pausedAt;s.resumedAt=t
+   for(const player of s.members)delete player.fix
+   note(s,'管理員繼續遊戲',t)
+  }
+  return
+ }
+ if(s.pausedAt!=null){if(a==='fix')return;throw Error('遊戲已暫停，請等候管理員繼續')}
  if(a==='fix'){
   check(roles.includes(r)&&valid(b.p)&&Number.isFinite(b.acc)&&b.acc>=0&&Number.isFinite(b.time),'定位無效')
-  if(s.end||b.time<t-20000||b.time>t+2000||m.fix&&b.time<=m.fix.time)return
+  if(s.end||b.time<(s.resumedAt||0)||b.time<t-20000||b.time>t+2000||m.fix&&b.time<=m.fix.time)return
   const previous=m.fix;m.fix={p:b.p,acc:b.acc,time:Math.min(t,b.time)}
   if(s.started&&freshFix(previous,t)&&freshFix(m.fix,t))move(g,r,b.p)
   tick(s,t);return
@@ -57,8 +69,11 @@ function command(s,m,a,b,t){
 }
 function snapshot(s,m,t){
  const g=state(s,t),r=m.role,staff=['admin','observer'].includes(r)
- const actions=options(g).filter(o=>o.r===r&&o.ok&&!['begin','ready','approve','dismiss'].includes(o.id))
+ const paused=s.pausedAt!=null
+ const actions=(paused?[]:options(g)).filter(o=>o.r===r&&o.ok&&!['begin','ready','approve','dismiss'].includes(o.id))
+ if(r==='admin'&&s.started&&!s.end)actions.unshift({id:paused?'resume':'pause',title:paused?'繼續遊戲':'暫停遊戲'})
  const stage=role=>{
+  if(paused)return '遊戲已暫停 · 等候管理員繼續'
   if(s.end)return '主線結束 · '+s.end
   if(!s.started&&role==='waiting')return '已進房，等候管理員分配角色'
   if(!s.started)return start[role]?'前往'+start[role]+'，等待開局':'等待角色就位'
@@ -85,6 +100,6 @@ function snapshot(s,m,t){
  if(r==='driver'&&g.job==='cargo'&&g.cargo<5&&!g.result)targets.push([cargo[g.cargo],'貨運檢查站'])
  if(r==='boy'&&g.inside.boy)targets.push(g.port?[pts.hk,labels.hk]:[pts.port,labels.port])
  }
- return {evidence:r==='admin'&&g.review?s.evidence:null,role:r,title:titles[r],started:s.started,end:s.end,won:g.port&&['男孩成功抵港','抵港'].includes(s.end),now:t,actors,targets,task:stage(r),actions:actions.map(o=>[o.id,o.title]),money:g.cash[r],injured:['boy','worker'].includes(r)&&g.injured,shield:['boy','worker'].includes(r)&&g.inside.boy?g.cover*1000:null,covering:g.on&&['boy','worker'].includes(r),result:r==='driver'||staff?g.result:null,feedback:m.feedback,review:staff&&g.review,roster:staff?s.members.filter(x=>roles.includes(x.role)||x.role==='waiting').map(x=>({id:x.id,name:x.name,role:x.role,status:stage(x.role),last:x.fix?.time,acc:x.fix?.acc})):undefined,log:staff?[...g.log.map(([sec,line])=>({line,t:s.started+sec*1000})),...s.log]:undefined}
+ return {paused,remainingMs:s.started?Math.max(0,7200000-elapsedMs(s,t)):7200000,evidence:r==='admin'&&g.review?s.evidence:null,role:r,title:titles[r],started:s.started,end:s.end,won:g.port&&['男孩成功抵港','抵港'].includes(s.end),now:t,actors,targets,task:stage(r),actions:actions.map(o=>[o.id,o.title]),money:g.cash[r],injured:['boy','worker'].includes(r)&&g.injured,shield:['boy','worker'].includes(r)&&g.inside.boy?g.cover*1000:null,covering:g.on&&['boy','worker'].includes(r),result:r==='driver'||staff?g.result:null,feedback:m.feedback,review:staff&&!paused&&g.review,roster:staff?s.members.filter(x=>roles.includes(x.role)||x.role==='waiting').map(x=>({id:x.id,name:x.name,role:x.role,status:stage(x.role),last:x.fix?.time,acc:x.fix?.acc})):undefined,log:staff?[...g.log.map(([sec,line])=>({line,t:s.started+sec*1000})),...s.log]:undefined}
 }
 export {command,snapshot,tick,roles}
