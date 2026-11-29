@@ -26,8 +26,8 @@ function state(s,t){
 function elapsedMs(s,t){return Math.max(0,(s.pausedAt??t)-s.started-(s.pausedMs||0))}
 function tick(s,t){const g=state(s,t);if(!s.started||s.end||s.pausedAt!=null)return;advance(g,Math.max(0,Math.floor(elapsedMs(s,t)/1000)-g.sec));s.end=g.end}
 function command(s,m,a,b,t){
- tick(s,t);const g=s.game,r=m.role
- if(a==='pause'||a==='resume'){
+ tick(s,t);const g=s.game;let r=m.role
+ if((a==='pause'||a==='resume')&&b.asRole===undefined){
   check(r==='admin'&&s.started&&!s.end,'僅管理員可暫停或繼續進行中的遊戲')
   if(a==='pause'&&s.pausedAt==null){s.pausedAt=t;note(s,'管理員暫停遊戲',t)}
   if(a==='resume'&&s.pausedAt!=null){
@@ -37,11 +37,19 @@ function command(s,m,a,b,t){
   }
   return
  }
- if(s.pausedAt!=null){if(a==='fix')return;throw Error('遊戲已暫停，請等候管理員繼續')}
+ const manual=b.asRole!==undefined
+ if(manual){
+  check(r==='admin'&&s.started&&!s.end&&roles.includes(b.asRole),'僅管理員可代選進行中的角色')
+  r=b.asRole
+  const option=options(g,true).find(o=>o.r===r&&o.id===a&&o.ok)
+  check(option&&option.title===b.choiceTitle,'選項已更新，請重新選擇')
+ }
+ if(!manual&&s.pausedAt!=null){if(a==='fix')return;throw Error('遊戲已暫停，請等候管理員繼續')}
  if(a==='fix'){
   check(roles.includes(r)&&valid(b.p)&&Number.isFinite(b.acc)&&b.acc>=0&&Number.isFinite(b.time),'定位無效')
   if(s.end||b.time<(s.resumedAt||0)||b.time<t-20000||b.time>t+2000||m.fix&&b.time<=m.fix.time)return
   const previous=m.fix;m.fix={p:b.p,acc:b.acc,time:Math.min(t,b.time)}
+  if(g.manualCover&&['boy','worker'].includes(r)&&['boy','worker'].every(role=>freshFix(member(s,role)?.fix,t)))g.manualCover=false
   if(s.started&&freshFix(previous,t)&&freshFix(m.fix,t))move(g,r,b.p)
   tick(s,t);return
  }
@@ -63,7 +71,7 @@ function command(s,m,a,b,t){
  }
 
  if(r==='worker'&&a==='pin'){check(options(g).some(o=>o.r===r&&o.id==='pin')&&valid(b.p)&&b.p[0]<22.61&&b.p[1]>=114.0075&&b.p[1]<=114.0775&&setPin(g,b.p),'請選擇關內再會地點');return}
- check(act(g,r,a),'請確認現場條件並刷新進度');s.end=g.end
+ check(act(g,r,a,manual),'請確認現場條件並刷新進度');s.end=g.end
  if(a==='review')s.evidence=typeof b.photo==='string'&&b.photo.length<=220000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(b.photo)?b.photo:null
  if(['approve','dismiss'].includes(a))s.evidence=null
 }
@@ -100,6 +108,10 @@ function snapshot(s,m,t){
  if(r==='driver'&&g.job==='cargo'&&g.cargo<5&&!g.result)targets.push([cargo[g.cargo],'貨運檢查站'])
  if(r==='boy'&&g.inside.boy)targets.push(g.port?[pts.hk,labels.hk]:[pts.port,labels.port])
  }
- return {paused,remainingMs:s.started?Math.max(0,7200000-elapsedMs(s,t)):7200000,evidence:r==='admin'&&g.review?s.evidence:null,role:r,title:titles[r],started:s.started,end:s.end,won:g.port&&['男孩成功抵港','抵港'].includes(s.end),now:t,actors,targets,task:stage(r),actions:actions.map(o=>[o.id,o.title]),money:g.cash[r],injured:['boy','worker'].includes(r)&&g.injured,shield:['boy','worker'].includes(r)&&g.inside.boy?g.cover*1000:null,covering:g.on&&['boy','worker'].includes(r),result:r==='driver'||staff?g.result:null,feedback:m.feedback,review:staff&&!paused&&g.review,roster:staff?s.members.filter(x=>roles.includes(x.role)||x.role==='waiting').map(x=>({id:x.id,name:x.name,role:x.role,status:stage(x.role),last:x.fix?.time,acc:x.fix?.acc})):undefined,log:staff?[...g.log.map(([sec,line])=>({line,t:s.started+sec*1000})),...s.log]:undefined}
+ const director=r==='admin'&&s.started&&!s.end?roles.map(role=>{
+  const ordinary=new Set((paused?[]:options(g)).filter(o=>o.r===role&&o.ok).map(o=>o.id))
+  return {role,task:stage(role),money:g.cash[role],choices:options(g,true).filter(o=>o.r===role&&o.ok).map(o=>[o.id,o.title,ordinary.has(o.id)])}
+ }):undefined
+ return {director,paused,remainingMs:s.started?Math.max(0,7200000-elapsedMs(s,t)):7200000,evidence:r==='admin'&&g.review?s.evidence:null,role:r,title:titles[r],started:s.started,end:s.end,won:g.port&&['男孩成功抵港','抵港'].includes(s.end),now:t,actors,targets,task:stage(r),actions:actions.map(o=>[o.id,o.title]),money:g.cash[r],injured:['boy','worker'].includes(r)&&g.injured,shield:['boy','worker'].includes(r)&&g.inside.boy?g.cover*1000:null,covering:g.on&&['boy','worker'].includes(r),result:r==='driver'||staff?g.result:null,feedback:m.feedback,review:staff&&!paused&&g.review,roster:staff?s.members.filter(x=>roles.includes(x.role)||x.role==='waiting').map(x=>({id:x.id,name:x.name,role:x.role,status:stage(x.role),last:x.fix?.time,acc:x.fix?.acc})):undefined,log:staff?[...g.log.map(([sec,line])=>({line,t:s.started+sec*1000})),...s.log]:undefined}
 }
 export {command,snapshot,tick,roles}

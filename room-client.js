@@ -73,15 +73,16 @@ async function login(create){
  }catch(e){$('join-error').textContent=e.message}finally{pending=false}
 }
 join.onsubmit=e=>{e.preventDefault();login(false)};$('create').onclick=()=>login(true);
+let delegatedPin=null;
 function mapUpdate(){if(!view)return;const doFocus=!focused&&view.actors.some(a=>a.own||view.roster);if(doFocus)focused=true;
  $('atlas').contentWindow?.postMessage({type:'field',actors:view.actors,targets:view.targets,guard:view.role==='guard',staff:!!view.roster,now:view.now,pick:picking?'rendezvous':false,focus:doFocus},location.origin)}
 window.addEventListener('message',e=>{if(e.origin!==location.origin||e.source!==$('atlas').contentWindow)return;
  if(e.data?.type==='field-ready'){focused=false;mapUpdate()}
  if(e.data?.type==='inspect-player')inspect(view?.roster?.find(m=>e.data.label===m.name+' · '+({driver:'出租車司機',guard:'聯防隊員'}[m.role]||names[m.role])));
  if(e.data?.type==='map-note'){$('response').textContent=e.data.text;fold(true)}
- if(e.data?.type==='field-pick'&&picking)act('pin',{p:e.data.p});
+ if(e.data?.type==='field-pick'&&picking)act('pin',{p:e.data.p,...(delegatedPin||{})});
 });
-function pickMode(on){picking=on;$('response').textContent=on?'拖曳地圖，將中心十字對準約定地點。':'';mapUpdate();drawActions(view);fold(true)}
+function pickMode(on){if(!on)delegatedPin=null;picking=on;$('response').textContent=on?'拖曳地圖，將中心十字對準約定地點。':'';mapUpdate();drawActions(view);fold(true)}
 function controls(actions){
  const key=JSON.stringify(actions);if(key===actionKey)return;actionKey=key;
  $('actions').replaceChildren(...actions.map(([a,l])=>{
@@ -103,12 +104,37 @@ function controls(actions){
 }
 function drawActions(v){
  let actions=v.actions.filter(([a])=>a!=='review').map(([a,label])=>[a,a==='wireCross'?'支付 30 元並通過':label]);
- if(picking&&!actions.some(([a])=>a==='pin')){picking=false;mapUpdate()}
+ if(picking&&!actions.some(([a])=>a==='pin')&&!(delegatedPin&&v.director?.some(row=>row.choices.some(([a])=>a==='pin')))){picking=false;mapUpdate()}
  if(picking)actions=[['cancelPin','取消'],['savePin','確認約在這裡']];
  if(v.role==='guard'&&v.actions.some(([a])=>a==='review'))actions.push(['fieldReview','現場復核']);
  if(v.role==='admin'&&!v.started&&v.roster.length&&v.roster.every(x=>names[x.role]))actions.push(['begin',v.roster.length<4?'提前開始遊戲':'確認就位，開始遊戲']);
  if(v.role==='admin'&&v.review&&!v.end)actions.push(['reviewDetails','1 項待裁定']);
  controls(actions)
+}
+function renderDirector(staff,rows){
+ let panel=staff.querySelector('.director')
+ if(!rows){panel?.remove();return}
+ if(!panel){
+  panel=document.createElement('details');panel.className='director';panel.open=true
+  const title=document.createElement('summary');title.textContent='代玩家選擇';panel.append(title);staff.prepend(panel)
+ }
+ for(const row of rows){
+  let group=panel.querySelector('[data-seat="'+row.role+'"]')
+  if(!group){group=document.createElement('details');group.dataset.seat=row.role;group.append(document.createElement('summary'),document.createElement('div'));panel.append(group)}
+  group.firstChild.textContent=names[row.role]+' · '+row.money+' 元 · '+row.task
+  const signature=JSON.stringify(row.choices)
+  if(group.dataset.choices===signature)continue
+  group.dataset.choices=signature
+  const buttons=row.choices.map(([id,title,offered])=>{
+   const b=document.createElement('button');b.textContent=title+(offered?'':'（手動觸發）')
+   b.onclick=()=>{
+    const extra={asRole:row.role,choiceTitle:title}
+    if(id==='pin'){delegatedPin=extra;pickMode(true);return}
+    details('代'+names[row.role]+'選擇',title,[['確認選擇',()=>{$('decision').close();act(id,extra)}]])
+   };return b
+  })
+  group.lastChild.replaceChildren(...(buttons.length?buttons:['目前沒有待選項']))
+ }
 }
 function staffPanel(v){
  const staff=$('staff');if(!v.roster){staff.replaceChildren();return}
@@ -130,6 +156,7 @@ function staffPanel(v){
   const list=$('players').querySelector('div');
   for(const m of v.roster){const b=document.createElement('button');b.className='roster-line';b.dataset.id=m.id;b.onclick=()=>inspect(view.roster.find(x=>x.id===m.id));list.append(b)}
  }
+ renderDirector(staff,v.director);
  const stale=v.roster.filter(m=>!m.last||v.now-m.last>20000).length;
  $('players').querySelector('summary').textContent=v.roster.length+' 人在局'+(stale?' · '+stale+' 人定位待更新':'');
  for(const b of staff.querySelectorAll('[data-id]')){const m=v.roster.find(x=>x.id===b.dataset.id);b.textContent=describe(m)}
@@ -167,7 +194,7 @@ async function act(action,extra={}){if(pending||stopped||shutting)return;pending
  let next;try{next=await call(payload)}catch(e){
    if(stopped||shutting||e.status&&e.status<500)throw e;
    next=await call(payload);
- }if(action==='pin')picking=false;receive(next);if(stopped)return;if(action==='wireCross')$('response').textContent='已受傷 · 已扣 30 元。庇護期間仍可能短暫暴露。';else $('response').textContent=action==='pin'?'約定地點已同步給兩人。':'操作已確認。'}
+ }if(action==='pin'){picking=false;delegatedPin=null}receive(next);if(stopped)return;if(action==='wireCross')$('response').textContent='已受傷 · 已扣 30 元。庇護期間仍可能短暫暴露。';else $('response').textContent=action==='pin'?'約定地點已同步給兩人。':'操作已確認。'}
  catch(e){$('response').textContent=action==='review'?'當前無法提交復核，請與裁判聯繫。':e.message;refresh()}finally{pending=false}}
 async function refresh(){if(!session||polling||stopped||shutting)return;polling=true;try{receive(await call({op:'state'}))}
  catch(e){if([403,404,410].includes(e.status)){endRoom({closed:true,expired:true});return}if(stopped)return;sync='等待重新連接';$('status').textContent=sync;clock()}finally{polling=false}}
