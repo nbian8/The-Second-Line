@@ -37,7 +37,10 @@ function command(s,m,a,b,t){
   check(r==='admin'&&!s.started,'無法分配');const chosen=b.ids;
   const players=s.members.filter(x=>roles.includes(x.role)||x.role==='waiting');
   check(Array.isArray(chosen)&&chosen.length===4&&players.every(x=>chosen.includes(x.id))&&chosen.filter(Boolean).length===players.length&&chosen.every(id=>id===''||players.some(x=>x.id===id)),'請為每位在場玩家分配一個不同角色');
-  roles.forEach((role,i)=>{if(chosen[i])players.find(x=>x.id===chosen[i]).role=role});return;
+  roles.forEach((role,i)=>{
+   const player=players.find(x=>x.id===chosen[i])
+   if(player&&player.role!==role){player.role=role;delete player.fix}
+  });return;
  }
  if(a==='begin'){
   check(r==='admin'&&!s.started,'僅管理員可開啓待命中的房間');
@@ -57,9 +60,12 @@ function snapshot(s,m,t){
  const actions=options(g).filter(o=>o.r===r&&o.ok&&!['begin','ready','approve','dismiss'].includes(o.id))
  const stage=role=>{
   if(s.end)return '主線結束 · '+s.end
+  if(!s.started&&role==='waiting')return '已進房，等候管理員分配角色'
   if(!s.started)return start[role]?'前往'+start[role]+'，等待開局':'等待角色就位'
   if(role==='guard')return g.port?'交付區停止追捕':'巡查關內，可現場確認抓獲'
-  if(role==='driver')return g.result|| (g.route==='taxi'?(g.inside.boy?'送男孩到福田口岸交付區':g.board.length===3?'同車越過梅林檢查站':'前往關外碰頭點接人'):g.job==='cargo'?'前往貨運點，或接應乘客':'等待載客請求或選擇貨運')
+  if(role==='driver'&&g.requested)return '收到關內接應請求，請選擇是否接應'
+  if(role==='driver'&&g.accepted)return '與乘客會合，確認接應對象與費用'
+  if(role==='driver')return g.result|| (g.route==='taxi'?(g.inside.boy?'送男孩到福田口岸交付區':g.board.length===3?'同車越過梅林檢查站':'前往關外碰頭點接人'):g.route==='request'?'收到關外載客請求，請選擇是否接單':g.job==='cargo'?'前往貨運點，或接應乘客':'等待載客請求或選擇貨運')
   if(!roles.includes(role))return '查看房間進度'
   if(!g.met.includes(role))return '到民樂村找老鄉，現場確認會合'
   if(!g.route)return '與老鄉商量入關路線，由工人確認'

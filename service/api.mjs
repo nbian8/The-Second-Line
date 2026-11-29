@@ -6,7 +6,7 @@ const reply=(data,status=200)=>Response.json(data,{status,headers})
 const uuid=()=>crypto.randomUUID()
 const denied=()=>reply({error:'僅管理員可管理回放'},403)
 const archiveOps=new Set(['saveReplay','discardReplay','replayPage'])
-const allowed=new Set(['state','action','fix','join','shown','close',...archiveOps])
+const allowed=new Set(['state','action','fix','join','leaveLobby','shown','close',...archiveOps])
 
 async function page(db,code,archive,cursor=0){
  if(!Number.isSafeInteger(cursor)||cursor<0)return reply({error:'無效的頁碼'},400)
@@ -71,10 +71,18 @@ export default {async fetch(req,env){
     continue
    }
    if(!m&&b.op==='join'){
-    const observer=b.invite&&b.invite===s.invite
+    if(b.invite!=null&&b.invite!==s.invite)return reply({error:'觀察席邀請連結無效，請向管理員索取新連結。'},403)
+    const observer=!!b.invite
     if(observer?s.members.some(x=>x.role==='observer'):s.started||s.members.filter(x=>!['admin','observer'].includes(x.role)).length>=4)return reply({error:'此席位已滿或已開局'},409)
     const name=String(b.name||'').trim().slice(0,18);if(!name)return reply({error:'請輸入暱稱'},400)
     m={id:uuid(),key,name,role:observer?'observer':'waiting'};s.members.push(m)
+   }
+   if(b.op==='leaveLobby'){
+    if(!m)return reply({left:true})
+    if(m.role==='admin'||s.started)return reply({error:'房間狀態已改變，請重新確認。'},409)
+    s.members=s.members.filter(x=>x!==m)
+    if(!await commit(db,b.code,row.rev,JSON.stringify(s),row.expires,null))continue
+    return reply({left:true})
    }
    if(!m)return reply({error:'此設備尚未加入房間'},403)
    if((archiveOps.has(b.op)||b.op==='close')&&m.role!=='admin')return denied()

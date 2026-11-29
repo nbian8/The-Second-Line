@@ -55,7 +55,7 @@ function focusArea(area){
 function walkStatus(){
   if(streetMode)return;
   elem('walk-key').dataset.detail=String(map.getZoom()>=15);
-  if(map.getZoom()===map.getMinZoom()){updateState('試玩範圍 · 北至梅林關外，南至深圳河口岸一帶。');return}
+  if(map.getZoom()===map.getMinZoom()){updateState('遊戲區域 · 北至梅林關外，南至深圳河口岸一帶。');return}
   if(!walking.covers(map.getCenter())){updateState('此處顯示現地路網參照。');return}
   const z=map.getZoom();
   updateState(z<15?'放大查看街巷與山徑。':z<16?'梅林山地淺線為等高線，短虛線為現地山徑。':'點路段可對照今名。');
@@ -81,7 +81,7 @@ function displayFix(position){
   const point=L.latLng(latest.latitude,latest.longitude);
   if(!playBounds.contains(point)){
     if(dot){dot.remove();accuracy.remove();dot=null}
-    updateState('當前位置在試玩範圍外，可繼續瀏覽地圖。');return;
+    updateState('當前位置在遊戲區域外，可繼續瀏覽地圖。');return;
   }
   if(!dot){
     accuracy=L.circle(point,{radius:latest.accuracy,color:'#333',weight:1,fillColor:'#333',fillOpacity:.06,interactive:false}).addTo(map);

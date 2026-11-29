@@ -2,16 +2,25 @@
 const api='https://second-line-live.stormylotus11.chatgpt.site/room';
 const $=id=>document.getElementById(id),names={boy:'男孩',worker:'工人',driver:'司機',guard:'聯防'};
 const params=new URLSearchParams(location.search),storeKey='second-line-live-v1';
-let session=JSON.parse(localStorage.getItem(storeKey)||'null'),view=null,watch=null,picking=false,focused=false;
+function stored(key){
+ try{return JSON.parse(localStorage.getItem(key)||'null')}catch{return null}
+}
+let session=stored(storeKey),view=null,watch=null,picking=false,focused=false;
 const palette={boy:'#202020',worker:'#197847',driver:'#ae3532',guard:'#244877'};
 const recordModule=import('./live-record.mjs');
 let stopped=false, terminal=false, shutting=false, acknowledged='', paintJob=0;
 let shownRequest=null, displayed=null, recordBusy=false;
 let chosenPlayer=null,lastInjury=false,actionSignature='',reviewMode=false;
 let gps='等待定位',sync='',received=0,lastStamp=-1,polling=false,pending=false,noticeTimer,rosterKey='',actionKey='';
-const join=$('join');join.elements.code.value=params.get('room')||'';
-if(/^[A-F0-9]{8}$/i.test(join.elements.code.value)){
- $('codeField').hidden=true;$('invited').hidden=false;$('invited').textContent='即將加入房間 '+join.elements.code.value.toUpperCase()
+const join=$('join'),inviteCode=(params.get('room')||'').trim().toUpperCase();
+const preview=$('map-preview');
+preview.addEventListener('toggle',()=>{const frame=preview.querySelector('iframe');if(preview.open&&!frame.hasAttribute('src'))frame.src=frame.dataset.src});
+join.elements.code.value=inviteCode;
+join.elements.code.addEventListener('input',()=>{join.elements.code.value=join.elements.code.value.toUpperCase().trim()});
+if(/^[A-F0-9]{8}$/.test(inviteCode)){
+ $('codeField').hidden=true;$('invited').hidden=false;$('invited').textContent='房間 '+inviteCode;
+ $('join-help').textContent=params.has('watch')?'輸入暱稱後，以觀察席身份進房。':'輸入暱稱後進房，等候管理員分配角色。';
+ if(params.has('watch'))$('entry-title').textContent='加入觀察席';
 }
 function fold(open){scheduleShown();$('sheet').hidden=!open;$('fold').setAttribute('aria-expanded',String(open));$('chevron').textContent=open?'⌄':'⌃'}
 $('fold').onclick=()=>fold($('sheet').hidden);
@@ -45,15 +54,16 @@ if(params.get('watch'))join.querySelector('button').textContent='加入觀察席
 function say(text){$('notice').textContent=text;clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>$('notice').textContent='',4500)}
 function escapeText(v){return String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 async function call(body,identity=session){
- const res=await fetch(api,{method:'POST',body:JSON.stringify({...identity,...body}),headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(15000)});
+ let res;try{res=await fetch(api,{method:'POST',body:JSON.stringify({...identity,...body}),headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(15000)})}catch{throw Error('暫時無法連線，請檢查網絡後重試。')}
  const data=await res.json();if(!res.ok)throw Object.assign(Error(data.error||'連接失敗'),{status:res.status});return data;
 }
 function enter(s){session=s;localStorage.setItem(storeKey,JSON.stringify(s));$('entry').hidden=true;$('game').hidden=false;
  $('entry').querySelector('iframe').removeAttribute('src');$('atlas').src='./geo.html?embed=1&field=1&live=1&v=4';$('identity').textContent='房間 '+s.code;$('goal').textContent='正在恢復房間…';refresh()}
 async function login(create){
  if(pending)return;pending=true;$('join-error').textContent='正在連接房間…';
- try{const code=join.elements.code.value.trim().toUpperCase(),saved=JSON.parse(localStorage.getItem('second-line-key-'+code)||'null');
+ try{const code=join.elements.code.value.trim().toUpperCase(),saved=stored('second-line-key-'+code);
  const s={token:!create&&saved?saved:crypto.randomUUID(),code};
+ if(!create&&!join.elements.name.value.trim())throw Error('請輸入暱稱。');
  if(create)s.code=(await call({op:'create'},s)).code;
  else {
    const result=await call({op:'join',name:join.elements.name.value,invite:params.get('watch')},s);
@@ -96,7 +106,7 @@ function drawActions(v){
  if(picking&&!actions.some(([a])=>a==='pin')){picking=false;mapUpdate()}
  if(picking)actions=[['cancelPin','取消'],['savePin','確認約在這裡']];
  if(v.role==='guard'&&v.actions.some(([a])=>a==='review'))actions.push(['fieldReview','現場復核']);
- if(v.role==='admin'&&!v.started&&v.roster.every(x=>names[x.role]))actions.push(['begin',v.roster.length<4?'提前開始遊戲':'確認就位，開始遊戲']);
+ if(v.role==='admin'&&!v.started&&v.roster.length&&v.roster.every(x=>names[x.role]))actions.push(['begin',v.roster.length<4?'提前開始遊戲':'確認就位，開始遊戲']);
  if(v.role==='admin'&&v.review&&!v.end)actions.push(['reviewDetails','1 項待裁定']);
  controls(actions)
 }
@@ -104,7 +114,11 @@ function staffPanel(v){
  const staff=$('staff');if(!v.roster){staff.replaceChildren();return}
  const key=JSON.stringify(v.roster.map(m=>[m.id,m.role]));const admin=v.role==='admin';
  if(!v.started&&admin&&v.roster.length>0){
- if(rosterKey!==key){rosterKey=key;staff.innerHTML='<details open><summary>分配角色</summary>'+Object.entries(names).map(([r,n],i)=>'<label>'+n+'<select data-role="'+r+'"><option value="">空缺</option>'+v.roster.map((m,j)=>'<option value="'+m.id+'" '+((m.role===r||m.role==='waiting'&&j===i)?'selected':'')+'>'+escapeText(m.name)+'</option>').join('')+'</select></label>').join('')+'<button id="assign">確認角色分配</button></details>';const selects=[...staff.querySelectorAll('select')];
+ if(rosterKey!==key){rosterKey=key;
+ const waiting=v.roster.filter(m=>m.role==='waiting');const defaults={};
+ for(const role of Object.keys(names))defaults[role]=v.roster.find(m=>m.role===role)?.id;
+ for(const role of Object.keys(names))if(!defaults[role])defaults[role]=waiting.shift()?.id;
+ staff.innerHTML='<details open><summary>分配角色</summary>'+Object.entries(names).map(([r,n],i)=>'<label>'+n+'<select data-role="'+r+'"><option value="">空缺</option>'+v.roster.map((m,j)=>'<option value="'+m.id+'" '+(m.id===defaults[r]?'selected':'')+'>'+escapeText(m.name)+'</option>').join('')+'</select></label>').join('')+'<button id="assign">確認角色分配</button></details>';const selects=[...staff.querySelectorAll('select')];
  // Swap the other assignment when a player is selected, so all four roles stay unique.
  for(const sel of selects){sel.dataset.previous=sel.value;sel.onchange=()=>{const other=sel.value&&selects.find(x=>x!==sel&&x.value===sel.value);if(other){other.value=sel.dataset.previous;other.dataset.previous=other.value}sel.dataset.previous=sel.value}}
  $('assign').onclick=()=>act('assign',{ids:[...staff.querySelectorAll('select')].map(n=>n.value)})}return}
@@ -130,13 +144,15 @@ function receive(v){
  if(v.closed){endRoom(v);return}
  if(stopped||!v.role||v.now<lastStamp)return;lastStamp=v.now;view=v;received=Date.now();sync='進度已同步';
  $('identity').textContent=v.title;$('identity').style.setProperty('--role',v.actors.find(a=>a.own)?.color||palette[v.role]||'#656359');
- $('goal').textContent=v.roster?(v.end?'主線結束 · '+v.end:v.started?(v.review?'有待裁定事項':v.roster.length+' 名玩家 · 查看狀態'):v.roster.length+'/4 人已進房'):v.task;
+ $('goal').textContent=v.roster?(v.end?'主線結束 · '+v.end:v.started?(v.review?'有待裁定事項':v.roster.length+' 名玩家 · 查看狀態'):'房間 '+session.code+' · '+v.roster.length+'/4 人已進房'):v.task;
  const signature=JSON.stringify([!!v.started,v.task,v.actions,!!v.review,v.end]);
  if(signature!==actionSignature){actionSignature=signature;fold(!(v.roster&&v.started&&!v.review&&!v.end));$('response').textContent=''}
  if(v.injured&&!lastInjury){$('response').textContent='男孩已受傷 · 通過鐵絲網已付 30 元。庇護期間仍可能短暫暴露。';lastInjury=true}
+ $('lobby-tools').hidden=v.role!=='admin'||!!v.started;
+ $('lobby-help').textContent=v.role==='admin'&&!v.started?(v.roster.length?'確認在場玩家的角色後開局。':'將邀請連結傳給四位玩家。'):'';
  drawActions(v);staffPanel(v);mapUpdate();clock();scheduleShown();
  if(v.won&&v.role==='boy'&&victorySession!==session.code+v.started){victorySession=session.code+v.started;window.showZoneVictory()}$('observe').hidden=v.role!=='admin';
- if(names[v.role]&&!v.end&&watch===null)locate();if(v.end&&watch!==null){navigator.geolocation.clearWatch(watch);watch=null}
+ if(names[v.role]&&!v.end&&watch===null)locate();if((v.end||!names[v.role])&&watch!==null){navigator.geolocation.clearWatch(watch);watch=null}
 }
 function format(ms){let s=Math.max(0,Math.ceil(ms/1000));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
 function clock(){if(!view)return;const elapsed=Date.now()-received,v=view;
@@ -146,25 +162,34 @@ function clock(){if(!view)return;const elapsed=Date.now()-received,v=view;
  $('status').textContent=[sync,names[v.role]?(v.actors.find(a=>a.own)&&v.now+elapsed-v.actors.find(a=>a.own).time>20000?'上次定位 '+Math.floor((v.now+elapsed-v.actors.find(a=>a.own).time)/1000)+' 秒前':gps):''].filter(Boolean).join(' · ')}
 async function act(action,extra={}){if(pending||stopped||shutting)return;pending=true;
  $('response').textContent='正在提交…';
- try{const next=await call({op:'action',action,nonce:crypto.randomUUID(),...extra});if(action==='pin')picking=false;receive(next);if(stopped)return;if(action==='wireCross')$('response').textContent='已受傷 · 已扣 30 元。庇護期間仍可能短暫暴露。';else $('response').textContent=action==='pin'?'約定地點已同步給兩人。':'操作已確認。'}
+ try{const payload={op:'action',action,nonce:crypto.randomUUID(),...extra};
+ let next;try{next=await call(payload)}catch(e){
+   if(stopped||shutting||e.status&&e.status<500)throw e;
+   next=await call(payload);
+ }if(action==='pin')picking=false;receive(next);if(stopped)return;if(action==='wireCross')$('response').textContent='已受傷 · 已扣 30 元。庇護期間仍可能短暫暴露。';else $('response').textContent=action==='pin'?'約定地點已同步給兩人。':'操作已確認。'}
  catch(e){$('response').textContent=action==='review'?'當前無法提交復核，請與裁判聯繫。':e.message;refresh()}finally{pending=false}}
 async function refresh(){if(!session||polling||stopped||shutting)return;polling=true;try{receive(await call({op:'state'}))}
- catch(e){if(e.status===404){endRoom({closed:true,expired:true});return}if(stopped)return;sync='等待重新連接';$('status').textContent=sync;clock()}finally{polling=false}}
-async function fix(p){if(!session||view?.end||stopped||shutting)return;try{receive(await call({op:'fix',p:[p.coords.latitude,p.coords.longitude],acc:p.coords.accuracy,time:p.timestamp}));gps='定位 ±'+Math.round(p.coords.accuracy)+' 米';clock()}catch(e){gps='定位待同步';clock()}}
+ catch(e){if([403,404,410].includes(e.status)){endRoom({closed:true,expired:true});return}if(stopped)return;sync='等待重新連接';$('status').textContent=sync;clock()}finally{polling=false}}
+async function fix(p){if(!session||view?.end||!names[view?.role]||stopped||shutting)return;try{receive(await call({op:'fix',p:[p.coords.latitude,p.coords.longitude],acc:p.coords.accuracy,time:p.timestamp}));gps='定位 ±'+Math.round(p.coords.accuracy)+' 米';clock()}catch(e){gps='定位待同步';clock()}}
 const opts={enableHighAccuracy:true,maximumAge:0,timeout:15000};
 function geoError(e){gps=e.code===1?'請允許瀏覽器定位，再點刷新':'等待新的定位';clock()}
-function locate(force=false){if(!navigator.geolocation){gps='此設備不支持定位';return}
+function locate(force=false){if(!navigator.geolocation){gps='此裝置未支援定位';return}
+ if(document.hidden||stopped||shutting||view?.end)return;
  if(force&&watch!==null){navigator.geolocation.clearWatch(watch);watch=null}
  if(watch===null)watch=navigator.geolocation.watchPosition(fix,geoError,opts);if(force)navigator.geolocation.getCurrentPosition(fix,geoError,opts)}
 function resume(){if(!session||stopped||shutting)return;sync='正在同步進度';clock();refresh();if(names[view?.role]&&!view?.end){gps='正在重新定位';clock();locate(true)}}
 $('refresh').onclick=resume;document.addEventListener('visibilitychange',()=>{if(!document.hidden)resume()});window.addEventListener('pageshow',resume);window.addEventListener('online',resume);
-$('menu').onclick=()=>{$('roomCode').textContent='房間號 '+session.code;$('leave').disabled=!view;$('leave').textContent=view?.role==='admin'?'退出房間':'返回入口';$('settings').showModal()};$('close').onclick=()=>$('settings').close();
-async function invite(observer){const u=new URL(location.href);u.search='';u.searchParams.set('room',session.code);if(observer)u.searchParams.set('watch',view.invite);try{await navigator.clipboard.writeText(u.href);say('邀請鏈接已複製')}catch{$('roomCode').textContent=u.href}}
-$('invite').onclick=()=>invite(false);$('observe').onclick=()=>invite(true);$('leave').onclick=()=>{if(view?.role==='admin'){confirmClose();return}if(view)returnHome()};
+$('menu').onclick=()=>{$('roomCode').textContent='房間號 '+session.code;$('leave').disabled=false;$('leave').textContent=!view?'返回入口':view.role==='admin'?'退出房間':!view.started?'退出並釋放席位':'暫離房間';$('settings').showModal()};$('close').onclick=()=>$('settings').close();
+async function invite(observer){const u=new URL(location.href);u.search='';u.searchParams.set('room',session.code);if(observer)u.searchParams.set('watch',view.invite);try{await navigator.clipboard.writeText(u.href);say('邀請連結已複製')}catch{$('roomCode').textContent=u.href;if(!$('settings').open)$('settings').showModal();say('請選取並複製邀請連結。')}}
+$('lobby-invite').onclick=()=>invite(false);$('invite').onclick=()=>invite(false);$('observe').onclick=()=>invite(true);$('leave').onclick=()=>{if(view?.role==='admin'){confirmClose();return}if(!view||view.started){returnHome();return}
+ $('settings').close();
+ details('退出等候室？','你的席位將開放給其他玩家。開局前，你可以用邀請連結重新加入。',[['確認退出',async()=>{
+  try{await call({op:'leaveLobby'});returnHome()}catch(e){$('decision').close();say(e.message);refresh()}
+ }]])};
 const syncTimer=setInterval(()=>{if(!document.hidden)refresh()},3000);
 const fixTimer=setInterval(()=>{if(!document.hidden&&!stopped&&!shutting&&names[view?.role]&&!view.end&&navigator.geolocation)navigator.geolocation.getCurrentPosition(fix,geoError,opts)},12000);
 const clockTimer=setInterval(clock,1000);
-if(session&&(!params.get('room')||params.get('room')===session.code))enter(session);else session=null;
+if(session?.token&&session?.code&&(!params.get('room')||inviteCode===session.code))enter(session);else session=null;
 
 function syncMapInsets(){
  if(!view)return;
