@@ -37,7 +37,7 @@ export function makeFrame(s,t,events,responseMember,responseView){
   const m=s.members.find(m=>m.role===role)
   let v
   if(role==='admin')v=getView(snapshot(s,m,t))
-  else if(m&&m===responseMember&&responseView)v=getView(responseView)
+  else if(role===responseMember?.role&&responseView)v=getView(responseView)
   else if(prior[role])continue
   else v={actors:[],targets:[],actions:[],task:m?'等待玩家首次同步':'本局角色空缺'}
   const encoded=JSON.stringify(v)
@@ -74,8 +74,8 @@ export function appendRules(s,previous,events){
  const stop=previous?entries.indexOf(previous):-1
  for(const [,line] of entries.slice(0,stop<0?entries.length:stop).reverse())events.push(event(line))
 }
-export function chosenEvent(s,m,b,t){
+export function chosenEvent(s,m,b,t,choiceTitle){
  const v=snapshot(s,m,t)
- const title=v.actions.find(([id])=>id===b.action)?.[1]||({begin:'開始遊戲',approve:'確認現場抓獲',dismiss:'駁回復核',pin:'確認再會地點',assign:'確認角色分配'})[b.action]||b.action
+ const title=choiceTitle||v.actions.find(([id])=>id===b.action)?.[1]||({begin:'開始遊戲',approve:'確認現場抓獲',dismiss:'駁回復核',pin:'確認再會地點',assign:'確認角色分配'})[b.action]||b.action
  return event((names[m.role]||'管理員')+'選擇「'+title+'」',m.role)
 }
