@@ -86,6 +86,7 @@ function snapshot(s,m,t){
   if(!s.started&&role==='waiting')return '已進房，等候管理員分配角色'
   if(!s.started)return start[role]?'前往'+start[role]+'，等待開局':'等待角色就位'
   if(role==='guard')return g.port?'交付區停止追捕':'巡查關內，可現場確認抓獲'
+  if(role==='driver'&&r==='driver'&&g.bribe)return '聯防提出 50 元賄賂，等待你的決定'
   if(role==='driver'&&g.requested)return '收到關內接應請求，請選擇是否接應'
   if(role==='driver'&&g.accepted)return '與乘客會合，確認接應對象與費用'
   if(role==='driver')return g.result|| (g.route==='taxi'?(g.inside.boy?'送男孩到福田口岸交付區':g.board.length===3?'同車越過梅林檢查站':'前往關外碰頭點接人'):g.route==='request'?'收到關外載客請求，請選擇是否接單':g.job==='cargo'?'前往貨運點，或接應乘客':'等待載客請求或選擇貨運')
@@ -95,7 +96,7 @@ function snapshot(s,m,t){
   if(!g.inside[role])return ({request:'等待司機回復',taxi:'三人確認上車後，一同越過梅林檢查站',pair:'與老鄉從同一破洞一起越線',split:!g.pin?'約定關內再會點':role==='boy'?'按工人指引由破洞越線':'持證從檢查站越線'})[g.route]
   if(g.route==='split'&&!g.reunited)return '到約定地點與老鄉會合'
   if(g.port)return role==='boy'?'正常通關，等待定位確認抵港':'男孩已到口岸'
-  if(g.passengers.includes(role))return role==='worker'?'隨車同行，可下車掩護':'隨車前往交付區，可隨時離開出租車'
+  if(g.passengers.includes(role))return role==='worker'?'隨車同行，可下車掩護':(g.bribes?'司機已停止庇護，可隨時離車':'司機庇護中，可隨時離車')
   return role==='boy'?'前往福田口岸交付區':'現場接應老鄉或分頭掩護'
  }
  const actors=s.members.filter(x=>roles.includes(x.role)&&x.fix&&(staff||x===m||s.started&&visible(g,r,x.role))).map(x=>({p:x.fix.p,time:x.fix.time,acc:x.fix.acc,own:x===m,color:palette[x.role==='worker'&&g.passed?'driver':x.role],label:staff?x.name+' · '+titles[x.role]:x===m?'我':''}))

@@ -113,10 +113,10 @@ export function options(s,manual=false){
  if(s.route==='taxi'&&!s.inside.boy)for(const r of ['driver','worker','boy'])if(!s.board.includes(r))add(r,'board','確認同車',()=>{s.board.push(r);if(s.board.length===3){s.cash.worker-=30;s.cash.boy-=20;s.rides+=50;earn(s,50);s.passengers=['boy','worker'];s.pos.boy=[...s.pos.driver];s.pos.worker=[...s.pos.driver];log(s,'三人確認同車，車費合計 50 元')}},['driver','worker','boy'].every(k=>nearby(k,pts.meet)),'三人需到關外碰頭點')
  if(s.route==='split'&&!s.reunited){add('worker','pin','地圖選再會點',()=>{})
  if(s.pin&&s.inside.boy&&s.inside.worker)add('worker','reunite','確認關內再會',()=>s.reunited=true,['boy','worker'].every(k=>nearby(k,s.pin)),'兩人到約定地點')}
- if((s.reunited||s.route==='taxi'&&s.inside.boy)&&!s.port&&s.cover){
+ if((s.reunited||s.route==='taxi'&&s.inside.boy)&&!s.port&&s.cover&&canReceiveCover(s)&&(s.on||manual||togetherOnFoot(s))){
    if(s.on)add('worker','cover','暫停庇護',()=>{s.on=false;s.coverConsent={}})
    else for(const r of ['worker','boy']){
-     add(r,'cover',r==='worker'?'現場確認庇護':'現場確認接受庇護',()=>{
+     add(r,'cover',r==='worker'?'向男孩提供庇護':'接受工人庇護',()=>{
        s.coverConsent ||= {};s.coverConsent[r]=s.sec
        if(Object.keys(s.coverConsent).length===2&&(manual||Object.values(s.coverConsent).every(t=>s.sec-t<=45)&&togetherOnFoot(s))&&canReceiveCover(s)){
          s.on=true;s.manualCover=manual;s.coverConsent={};log(s,'工人與男孩現場確認，庇護開始')
