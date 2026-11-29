@@ -4,13 +4,16 @@ const $=id=>document.getElementById(id),names={boy:'男孩',worker:'工人',driv
 const params=new URLSearchParams(location.search),storeKey='second-line-live-v1';
 let session=JSON.parse(localStorage.getItem(storeKey)||'null'),view=null,watch=null,picking=false,focused=false;
 const palette={boy:'#202020',worker:'#197847',driver:'#ae3532',guard:'#244877'};
+const recordModule=import('./live-record.mjs');
+let stopped=false, terminal=false, shutting=false, acknowledged='', paintJob=0;
+let shownRequest=null, displayed=null, recordBusy=false;
 let chosenPlayer=null,lastInjury=false,actionSignature='',reviewMode=false;
 let gps='等待定位',sync='',received=0,lastStamp=-1,polling=false,pending=false,noticeTimer,rosterKey='',actionKey='';
 const join=$('join');join.elements.code.value=params.get('room')||'';
 if(/^[A-F0-9]{8}$/i.test(join.elements.code.value)){
  $('codeField').hidden=true;$('invited').hidden=false;$('invited').textContent='即將加入房間 '+join.elements.code.value.toUpperCase()
 }
-function fold(open){$('sheet').hidden=!open;$('fold').setAttribute('aria-expanded',String(open));$('chevron').textContent=open?'⌄':'⌃'}
+function fold(open){scheduleShown();$('sheet').hidden=!open;$('fold').setAttribute('aria-expanded',String(open));$('chevron').textContent=open?'⌄':'⌃'}
 $('fold').onclick=()=>fold($('sheet').hidden);
 $('back').onclick=()=>$('decision').close();
 $('decision').addEventListener('close',()=>{chosenPlayer=null;reviewMode=false});
@@ -52,7 +55,10 @@ async function login(create){
  try{const code=join.elements.code.value.trim().toUpperCase(),saved=JSON.parse(localStorage.getItem('second-line-key-'+code)||'null');
  const s={token:!create&&saved?saved:crypto.randomUUID(),code};
  if(create)s.code=(await call({op:'create'},s)).code;
- else await call({op:'join',name:join.elements.name.value,invite:params.get('watch')},s);
+ else {
+   const result=await call({op:'join',name:join.elements.name.value,invite:params.get('watch')},s);
+   if(result.closed)throw Error('這個房間已關閉。');
+ }
  localStorage.setItem('second-line-key-'+s.code,JSON.stringify(s.token));enter(s);
  }catch(e){$('join-error').textContent=e.message}finally{pending=false}
 }
@@ -120,13 +126,15 @@ function staffPanel(v){
  if(reviewMode&&!v.review)$('decision').close()
 }
 let victorySession='';
-function receive(v){if(!v.role||v.now<lastStamp)return;lastStamp=v.now;view=v;received=Date.now();sync='進度已同步';
+function receive(v){
+ if(v.closed){endRoom(v);return}
+ if(stopped||!v.role||v.now<lastStamp)return;lastStamp=v.now;view=v;received=Date.now();sync='進度已同步';
  $('identity').textContent=v.title;$('identity').style.setProperty('--role',v.actors.find(a=>a.own)?.color||palette[v.role]||'#656359');
  $('goal').textContent=v.roster?(v.end?'主線結束 · '+v.end:v.started?(v.review?'有待裁定事項':v.roster.length+' 名玩家 · 查看狀態'):v.roster.length+'/4 人已進房'):v.task;
  const signature=JSON.stringify([!!v.started,v.task,v.actions,!!v.review,v.end]);
  if(signature!==actionSignature){actionSignature=signature;fold(!(v.roster&&v.started&&!v.review&&!v.end));$('response').textContent=''}
  if(v.injured&&!lastInjury){$('response').textContent='男孩已受傷 · 通過鐵絲網已付 30 元。庇護期間仍可能短暫暴露。';lastInjury=true}
- drawActions(v);staffPanel(v);mapUpdate();clock();
+ drawActions(v);staffPanel(v);mapUpdate();clock();scheduleShown();
  if(v.won&&v.role==='boy'&&victorySession!==session.code+v.started){victorySession=session.code+v.started;window.showZoneVictory()}$('observe').hidden=v.role!=='admin';
  if(names[v.role]&&!v.end&&watch===null)locate();if(v.end&&watch!==null){navigator.geolocation.clearWatch(watch);watch=null}
 }
@@ -136,25 +144,26 @@ function clock(){if(!view)return;const elapsed=Date.now()-received,v=view;
  $('clock').textContent=v.end?'已結算':v.started?format(v.started+7200000-v.now-elapsed):'等待開局';
  $('meta').textContent=[v.money!=null?v.money+' 元':'',v.injured?'男孩受傷':'',v.shield!=null?(v.covering?'庇護中 ':'庇護可用 ')+format(v.shield-(v.covering?elapsed:0)):'',v.result,v.feedback].filter(Boolean).join('　');
  $('status').textContent=[sync,names[v.role]?(v.actors.find(a=>a.own)&&v.now+elapsed-v.actors.find(a=>a.own).time>20000?'上次定位 '+Math.floor((v.now+elapsed-v.actors.find(a=>a.own).time)/1000)+' 秒前':gps):''].filter(Boolean).join(' · ')}
-async function act(action,extra={}){if(pending)return;pending=true;
+async function act(action,extra={}){if(pending||stopped||shutting)return;pending=true;
  $('response').textContent='正在提交…';
- try{const next=await call({op:'action',action,nonce:crypto.randomUUID(),...extra});if(action==='pin')picking=false;receive(next);if(action==='wireCross')$('response').textContent='已受傷 · 已扣 30 元。庇護期間仍可能短暫暴露。';else $('response').textContent=action==='pin'?'約定地點已同步給兩人。':'操作已確認。'}
+ try{const next=await call({op:'action',action,nonce:crypto.randomUUID(),...extra});if(action==='pin')picking=false;receive(next);if(stopped)return;if(action==='wireCross')$('response').textContent='已受傷 · 已扣 30 元。庇護期間仍可能短暫暴露。';else $('response').textContent=action==='pin'?'約定地點已同步給兩人。':'操作已確認。'}
  catch(e){$('response').textContent=action==='review'?'當前無法提交復核，請與裁判聯繫。':e.message;refresh()}finally{pending=false}}
-async function refresh(){if(!session||polling)return;polling=true;try{receive(await call({op:'state'}))}
- catch(e){sync='等待重新連接';if(e.status===404)sync='房間已過期，請從房間選單返回入口';$('status').textContent=sync;clock()}finally{polling=false}}
-async function fix(p){if(!session||view?.end)return;try{receive(await call({op:'fix',p:[p.coords.latitude,p.coords.longitude],acc:p.coords.accuracy,time:p.timestamp}));gps='定位 ±'+Math.round(p.coords.accuracy)+' 米';clock()}catch(e){gps='定位待同步';clock()}}
+async function refresh(){if(!session||polling||stopped||shutting)return;polling=true;try{receive(await call({op:'state'}))}
+ catch(e){if(e.status===404){endRoom({closed:true,expired:true});return}if(stopped)return;sync='等待重新連接';$('status').textContent=sync;clock()}finally{polling=false}}
+async function fix(p){if(!session||view?.end||stopped||shutting)return;try{receive(await call({op:'fix',p:[p.coords.latitude,p.coords.longitude],acc:p.coords.accuracy,time:p.timestamp}));gps='定位 ±'+Math.round(p.coords.accuracy)+' 米';clock()}catch(e){gps='定位待同步';clock()}}
 const opts={enableHighAccuracy:true,maximumAge:0,timeout:15000};
 function geoError(e){gps=e.code===1?'請允許瀏覽器定位，再點刷新':'等待新的定位';clock()}
 function locate(force=false){if(!navigator.geolocation){gps='此設備不支持定位';return}
  if(force&&watch!==null){navigator.geolocation.clearWatch(watch);watch=null}
  if(watch===null)watch=navigator.geolocation.watchPosition(fix,geoError,opts);if(force)navigator.geolocation.getCurrentPosition(fix,geoError,opts)}
-function resume(){if(!session)return;sync='正在同步進度';clock();refresh();if(names[view?.role]&&!view?.end){gps='正在重新定位';clock();locate(true)}}
+function resume(){if(!session||stopped||shutting)return;sync='正在同步進度';clock();refresh();if(names[view?.role]&&!view?.end){gps='正在重新定位';clock();locate(true)}}
 $('refresh').onclick=resume;document.addEventListener('visibilitychange',()=>{if(!document.hidden)resume()});window.addEventListener('pageshow',resume);window.addEventListener('online',resume);
-$('menu').onclick=()=>{$('roomCode').textContent='房間號 '+session.code;$('settings').showModal()};$('close').onclick=()=>$('settings').close();
+$('menu').onclick=()=>{$('roomCode').textContent='房間號 '+session.code;$('leave').disabled=!view;$('leave').textContent=view?.role==='admin'?'退出房間':'返回入口';$('settings').showModal()};$('close').onclick=()=>$('settings').close();
 async function invite(observer){const u=new URL(location.href);u.search='';u.searchParams.set('room',session.code);if(observer)u.searchParams.set('watch',view.invite);try{await navigator.clipboard.writeText(u.href);say('邀請鏈接已複製')}catch{$('roomCode').textContent=u.href}}
-$('invite').onclick=()=>invite(false);$('observe').onclick=()=>invite(true);$('leave').onclick=()=>{localStorage.removeItem(storeKey);location.replace(location.pathname)};
-setInterval(()=>{if(!document.hidden)refresh()},3000);
-setInterval(()=>{if(!document.hidden&&names[view?.role]&&!view.end&&navigator.geolocation)navigator.geolocation.getCurrentPosition(fix,geoError,opts)},12000);setInterval(clock,1000);
+$('invite').onclick=()=>invite(false);$('observe').onclick=()=>invite(true);$('leave').onclick=()=>{if(view?.role==='admin'){confirmClose();return}if(view)returnHome()};
+const syncTimer=setInterval(()=>{if(!document.hidden)refresh()},3000);
+const fixTimer=setInterval(()=>{if(!document.hidden&&!stopped&&!shutting&&names[view?.role]&&!view.end&&navigator.geolocation)navigator.geolocation.getCurrentPosition(fix,geoError,opts)},12000);
+const clockTimer=setInterval(clock,1000);
 if(session&&(!params.get('room')||params.get('room')===session.code))enter(session);else session=null;
 
 function syncMapInsets(){
@@ -165,3 +174,129 @@ function syncMapInsets(){
 }
 new ResizeObserver(syncMapInsets).observe($('card'));
 $('atlas').addEventListener('load',syncMapInsets);
+
+// Confirm exposure only after the role's task and options have had a paint
+// opportunity in a visible tab. A state fetch on a background phone is not a view.
+function scheduleShown(){
+ cancelAnimationFrame(paintJob);
+ if(stopped||document.hidden||!view?.promptKey||!names[view.role])return;
+ const v=view;
+ paintJob=requestAnimationFrame(()=>{paintJob=requestAnimationFrame(()=>{
+  if(stopped||document.hidden||view?.promptKey!==v.promptKey||v.promptKey===acknowledged)return;
+  if(document.querySelector('dialog[open]')||$('sheet').hidden&&v.actions.length)return;
+  if(displayed?.signature!==v.promptKey)displayed={signature:v.promptKey,shownAt:Date.now(),nonce:crypto.randomUUID()};
+  reportShown();
+ })});
+}
+async function reportShown(){
+ if(shownRequest||!displayed||stopped||shutting)return;
+ const record=displayed;
+ shownRequest=record;
+ try{
+  const response=await call({op:'shown',...record});
+  if(response.closed){endRoom(response);return}
+  if(response.ack){acknowledged=record.signature;if(displayed===record)displayed=null}
+ }catch{/* The next visible state poll retries an unconfirmed receipt. */}
+ finally{shownRequest=null;if(displayed&&displayed!==record&&!stopped)scheduleShown()}
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)scheduleShown()});
+for(const dialog of document.querySelectorAll('dialog'))dialog.addEventListener('close',scheduleShown);
+
+function haltSync(){
+ stopped=true;
+ clearInterval(syncTimer);clearInterval(fixTimer);clearInterval(clockTimer);
+ cancelAnimationFrame(paintJob);displayed=null;
+ if(watch!==null){navigator.geolocation.clearWatch(watch);watch=null}
+}
+function returnHome(){
+ haltSync();localStorage.removeItem(storeKey);location.replace(location.pathname);
+}
+function recordButton(label,handler,primary=false){
+ const b=document.createElement('button');b.type='button';b.textContent=label;
+ if(primary)b.className='primary';
+ b.onclick=async()=>{
+  if(recordBusy)return;
+  recordBusy=true;
+  const buttons=[...$('record-dialog').querySelectorAll('button')];
+  buttons.forEach(el=>el.disabled=true);$('record-status').textContent='';
+  try{await handler()}catch(e){$('record-status').textContent=e.message||'未能完成，請重試。'}
+  finally{recordBusy=false;buttons.forEach(el=>el.disabled=false)}
+ };
+ return b;
+}
+function recordDialog(title,body){
+ const dlg=$('record-dialog');
+ $('record-title').textContent=title;$('record-body').textContent=body;
+ $('record-list').replaceChildren();$('record-actions').replaceChildren();$('record-status').textContent='';
+ if(!dlg.open)dlg.showModal();
+}
+function confirmClose(){
+ if(shutting||stopped)return;
+ $('settings').close();
+ recordDialog('要關閉房間嗎？','關閉後，全員結束本局，定位與房間同步會停止。接下來可選擇是否儲存回放。');
+ $('record-actions').append(recordButton('繼續遊戲',()=>$('record-dialog').close()),recordButton('關閉房間',async()=>{
+  shutting=true;$('record-status').textContent='正在關閉房間…';
+  try{const response=await call({op:'close'});if(!response.closed)throw Error('未能關閉房間，請重試。');await endRoom(response)}
+  finally{shutting=false}
+ },true));
+}
+async function endRoom(response){
+ if(terminal)return;
+ terminal=true;haltSync();
+ for(const dlg of document.querySelectorAll('dialog[open]'))dlg.close();
+ $('game').hidden=true;$('atlas').removeAttribute('src');
+ if(response.role==='admin'&&response.archive){
+  const mod=await recordModule;mod.rememberArchive(response.archive);
+  showArchive(response.archive,true);
+ }else{
+  recordDialog(response.expired?'房間已過期':'管理員已關閉房間','本局的定位及同步已停止。');
+  $('record-actions').append(recordButton('返回入口',returnHome,true));
+ }
+}
+
+const hkTime=new Intl.DateTimeFormat('zh-HK',{timeZone:'Asia/Hong_Kong',dateStyle:'medium',timeStyle:'medium'});
+function archiveDescription(a){
+ const elapsed=Math.max(0,Math.floor((a.end-a.start)/1000));
+ return [a.title,'房間 '+a.code,hkTime.format(a.start)+'（香港時間）',
+  '記錄時長 '+Math.floor(elapsed/60)+' 分 '+elapsed%60+' 秒',
+  (a.players||[]).map(p=>p.name+'（'+(names[p.role]||p.role)+'）').join('、')].filter(Boolean).join('\n');
+}
+function openArchive(a){location.assign('./replay.html?id='+encodeURIComponent(a.code))}
+function showArchive(a,atEnd=false){
+ const finish=()=>atEnd?returnHome():archiveLibrary();
+ if(a.status==='discarded'){
+  recordDialog('已捨棄本局回放','本局記錄已刪除。');
+  $('record-actions').append(recordButton(atEnd?'返回入口':'我的回放',finish,true));return;
+ }
+ const pending=a.status==='pending';
+ recordDialog(pending?'要儲存本局回放嗎？':'已儲存本局回放',archiveDescription(a));
+ if(pending){
+  $('record-body').textContent+='\n暫存至 '+hkTime.format(a.expires||a.end+86400000)+'。';
+  const decide=async op=>{
+   $('record-status').textContent=op==='saveReplay'?'正在儲存…':'正在捨棄…';
+   const mod=await recordModule;
+   const result=await mod.requestArchive(a.code,op);
+   if(!result.archive)throw Error('未取得儲存狀態，請重試。');
+   showArchive(result.archive,atEnd);
+  };
+  $('record-actions').append(recordButton('儲存回放',()=>decide('saveReplay'),true),
+   recordButton('捨棄回放',()=>decide('discardReplay')),recordButton('稍後決定',finish));
+ }else{
+  $('record-actions').append(recordButton('開啟回放',()=>{
+   if(atEnd)localStorage.removeItem(storeKey);
+   openArchive(a);
+  },true),recordButton(atEnd?'返回入口':'我的回放',finish));
+ }
+}
+async function archiveLibrary(){
+ const mod=await recordModule;
+ const rows=mod.listArchives();
+ recordDialog('我的回放',rows.length?'此瀏覽器管理的房間':'此瀏覽器尚未保存回放。');
+ for(const row of rows){
+  const label=(row.status==='pending'?'待決定':'已儲存')+' · '+row.code+' · '+hkTime.format(row.end);
+  $('record-list').append(recordButton(label,()=>showArchive(row)));
+ }
+ $('record-actions').append(recordButton('匯入回放檔案',()=>location.assign('./replay.html')),recordButton('返回入口',()=>$('record-dialog').close()));
+}
+$('archives').onclick=()=>archiveLibrary().catch(e=>say(e.message));
+$('record-dialog').addEventListener('cancel',e=>{if(recordBusy||terminal)e.preventDefault()});

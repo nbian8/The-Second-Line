@@ -1,41 +1,115 @@
-import {newRoom,command,snapshot,tick} from './room.mjs';
-const headers={'access-control-allow-origin':'https://nbian8.github.io','access-control-allow-methods':'POST, OPTIONS','access-control-allow-headers':'Content-Type','cache-control':'no-store'};
-function reply(data,status=200){return Response.json(data,{status,headers})}
-const uuid=()=>crypto.randomUUID();
+import {newRoom,command,snapshot,tick} from './room.mjs'
+import {day,indefinitely,shared,event,roomArchive,closed,makeFrame,connectionEvents,issuePrompt,acknowledge,appendRules,chosenEvent} from './recording.mjs'
+
+const headers={'access-control-allow-origin':'https://nbian8.github.io','access-control-allow-methods':'POST, OPTIONS','access-control-allow-headers':'Content-Type','cache-control':'no-store'}
+const reply=(data,status=200)=>Response.json(data,{status,headers})
+const uuid=()=>crypto.randomUUID()
+const denied=()=>reply({error:'僅管理員可管理回放'},403)
+const archiveOps=new Set(['saveReplay','discardReplay','replayPage'])
+const allowed=new Set(['state','action','fix','join','shown','close',...archiveOps])
+
+async function page(db,code,archive,cursor=0){
+ if(!Number.isSafeInteger(cursor)||cursor<0)return reply({error:'無效的頁碼'},400)
+ if(archive.status==='discarded')return reply({error:'回放已捨棄'},410)
+ const {results}=await db.prepare('SELECT revision,frame FROM replay_frames WHERE room=? AND revision>? ORDER BY revision LIMIT 65').bind(code,cursor).all()
+ const page=results.slice(0,64)
+ return reply({archive,frames:page.map(x=>JSON.parse(x.frame)),nextCursor:results.length>64?page.at(-1).revision:null})
+}
+
+async function resolveArchive(db,s,m,b,rev,t){
+ if(archiveOps.has(b.op)&&m.role!=='admin')return denied()
+ if(b.op==='replayPage')return page(db,b.code,s.archive,b.cursor)
+ if(!['saveReplay','discardReplay'].includes(b.op))return reply(closed(s,m))
+ const target=b.op==='saveReplay'?'saved':'discarded'
+ if(s.archive.status===target)return reply(closed(s,m))
+ if(s.archive.status!=='pending')return reply({error:'本局回放已處理'},409)
+ s.archive.status=target;s.archive.expires=target==='saved'?null:t+day
+ const update=db.prepare('UPDATE rooms SET state=?,expires=?,rev=rev+1 WHERE code=? AND rev=?').bind(JSON.stringify(s),s.archive.expires||indefinitely,b.code,rev)
+ let changed
+ if(target==='discarded'){
+  const drop=db.prepare('DELETE FROM replay_frames WHERE room=? AND EXISTS (SELECT 1 FROM rooms WHERE code=? AND rev=?)').bind(b.code,b.code,rev)
+  changed=(await db.batch([drop,update]))[1].meta.changes
+ }else changed=(await update.run()).meta.changes
+ return changed?reply(closed(s,m)):null
+}
+
+async function commit(db,code,rev,state,expires,frame){
+ const write=db.prepare('UPDATE rooms SET state=?,expires=?,rev=rev+1 WHERE code=? AND rev=?').bind(state,expires,code,rev)
+ if(!frame)return (await write.run()).meta.changes
+ // Both statements see the same revision inside one transactional D1 batch.
+ const insert=db.prepare('INSERT INTO replay_frames(room,revision,frame) SELECT code,rev+1,? FROM rooms WHERE code=? AND rev=?')
+  .bind(JSON.stringify(frame),code,rev)
+ return (await db.batch([insert,write]))[1].meta.changes
+}
+
 export default {async fetch(req,env){
- if(req.method==='OPTIONS')return new Response(null,{headers});
- if(req.method!=='POST')return reply({service:'二線關房間'});
+ if(req.method==='OPTIONS')return new Response(null,{headers})
+ if(req.method!=='POST')return reply({service:'二線關房間'})
  try{
- const b=await req.json(),db=env.DB,t=Date.now();
- if(typeof b.token!=='string'||!/^[-0-9a-f]{36}$/.test(b.token))return reply({error:'無效的設備身份'},401);
- const key=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(b.token))),x=>x.toString(16).padStart(2,'0')).join('');
- if(b.op==='create'){
- const code=uuid().replaceAll('-','').slice(0,8).toUpperCase(),s=newRoom();s.members.push({key,id:uuid(),name:'裁判',role:'admin'});s.invite=uuid();
- await db.prepare('INSERT INTO rooms(code, rev, state, expires) VALUES (?,0,?,?)').bind(code,JSON.stringify(s),t+86400000).run();
- await db.prepare('DELETE FROM rooms WHERE expires < ?').bind(t).run();return reply({code});
- }
- for(let attempt=0;attempt<8;attempt++){
- const row=await db.prepare('SELECT rev,state FROM rooms WHERE code=? AND expires>?').bind(String(b.code),t).first();
- if(!row)return reply({error:'房間不存在或已結束保存'},404);
- const s=JSON.parse(row.state),before=row.state;let m=s.members.find(x=>x.key===key);
- if(!m&&b.op==='join'){
- const observer=b.invite&&b.invite===s.invite;
- if(observer?s.members.some(x=>x.role==='observer'):s.started||s.members.filter(x=>!['admin','observer'].includes(x.role)).length>=4)return reply({error:'此席位已滿或已開局'},409);
- const name=String(b.name||'').trim().slice(0,18);if(!name)return reply({error:'請輸入暱稱'},400);
- m={id:uuid(),key,name,role:observer?'observer':'waiting'};s.members.push(m);
- }
- if(!m)return reply({error:'此設備尚未加入房間'},403);
- tick(s,t);
- if(b.op==='action'&&!(m.receipts||[]).includes(b.nonce)){
- if(typeof b.nonce!=='string'||b.nonce.length!==36)return reply({error:'請重新提交'},400);
- command(s,m,b.action,b,t);m.receipts=[...(m.receipts||[]).slice(-15),b.nonce];
- }
- if(b.op==='fix')command(s,m,'fix',b,t);
- const state=JSON.stringify(s);
- if(state!==before){const res=await db.prepare('UPDATE rooms SET state=?,rev=rev+1 WHERE code=? AND rev=?').bind(state,b.code,row.rev).run();if(!res.meta.changes)continue}
- const result=snapshot(s,m,t);if(m.role==='admin')result.invite=s.invite;
- return reply(result);
- }
- return reply({error:'房間正在同步，請重試'},409);
+  const b=await req.json(),db=env.DB
+  if(typeof b.token!=='string'||!/^[-0-9a-f]{36}$/.test(b.token))return reply({error:'無效的設備身份'},401)
+  const key=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(b.token))),x=>x.toString(16).padStart(2,'0')).join('')
+  if(b.op==='create'){
+   const code=uuid().replaceAll('-','').slice(0,8).toUpperCase(),s=newRoom(),now=Date.now()
+   s.created=now;s.members.push({key,id:uuid(),name:'裁判',role:'admin'});s.invite=uuid()
+   await db.prepare('INSERT INTO rooms(code,rev,state,expires) VALUES (?,0,?,?)').bind(code,JSON.stringify(s),now+day).run()
+   await db.prepare('DELETE FROM rooms WHERE expires<=?').bind(now).run()
+   return reply({code})
+  }
+  if(!allowed.has(b.op)||typeof b.code!=='string')return reply({error:'操作無效'},400)
+  for(let attempt=0;attempt<8;attempt++){
+   const t=Date.now(),row=await db.prepare('SELECT rev,state,expires FROM rooms WHERE code=? AND expires>?').bind(b.code,t).first()
+   if(!row){
+    await db.prepare('DELETE FROM rooms WHERE code=? AND expires<=?').bind(b.code,t).run()
+    return reply({error:'房間不存在或已過期'},404)
+   }
+   let s=JSON.parse(row.state),m=s.members.find(x=>x.key===key)
+   if(s.archive){
+    if(!m)return reply({error:'房間已關閉'},410)
+    const response=await resolveArchive(db,s,m,b,row.rev,t)
+    if(response)return response
+    continue
+   }
+   if(!m&&b.op==='join'){
+    const observer=b.invite&&b.invite===s.invite
+    if(observer?s.members.some(x=>x.role==='observer'):s.started||s.members.filter(x=>!['admin','observer'].includes(x.role)).length>=4)return reply({error:'此席位已滿或已開局'},409)
+    const name=String(b.name||'').trim().slice(0,18);if(!name)return reply({error:'請輸入暱稱'},400)
+    m={id:uuid(),key,name,role:observer?'observer':'waiting'};s.members.push(m)
+   }
+   if(!m)return reply({error:'此設備尚未加入房間'},403)
+   if((archiveOps.has(b.op)||b.op==='close')&&m.role!=='admin')return denied()
+   if(archiveOps.has(b.op))return reply({error:'關閉房間後才可保存回放'},409)
+   const events=[],priorLog=s.game?.log?.[0]
+   tick(s,t)
+   if(b.op==='action'&&!(m.receipts||[]).includes(b.nonce)){
+    if(typeof b.nonce!=='string'||b.nonce.length!==36)return reply({error:'請重新提交'},400)
+    const choice=chosenEvent(s,m,b,t)
+    command(s,m,b.action,b,t);events.push(choice)
+    m.receipts=[...(m.receipts||[]).slice(-15),b.nonce]
+   }
+   if(b.op==='fix')command(s,m,'fix',b,t)
+   if(b.op==='shown')acknowledge(m,b,t,events)
+   if(s.started)connectionEvents(s,m,t,events)
+   appendRules(s,priorLog,events)
+   let result=snapshot(s,m,t),expires=row.expires
+   if(s.started&&s.recordViews==null)events.unshift({text:'開始記錄',roles:shared})
+   if(b.op==='close')events.push({text:'管理員關閉房間',roles:shared})
+   const sendingView=b.op!=='close'&&b.op!=='shown'
+   if(sendingView)issuePrompt(m,result,events)
+   const frame=s.started||b.op==='close'?makeFrame(s,t,events,sendingView?m:null,sendingView?result:null):null
+   if(b.op==='close'){
+    const archive=roomArchive(s,b.code,t);expires=archive.expires
+    s={archive,members:s.members.map(({key,role})=>({key,role}))};result=closed(s,m)
+   }else if(b.op==='shown')result={ack:true}
+   else{
+    if(m.role==='admin')result.invite=s.invite
+   }
+   const state=JSON.stringify(s)
+   if(state!==row.state||frame){
+    if(!await commit(db,b.code,row.rev,state,expires,frame))continue
+   }
+   return reply(result)
+  }
+  return reply({error:'房間正在同步，請重試'},409)
  }catch(e){const internal=/D1|database|prepare|SQL/i.test(e.message);return reply({error:internal?'房間服務暫時不可用':e.message},internal?503:400)}
-}};
+}}

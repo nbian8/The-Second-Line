@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>二線關 · 數據回放</title>
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css"><link rel="stylesheet" href="replay.css">
+<script defer src="vendor/leaflet/leaflet.min.js"></script>
+<script defer src="atlas-context.js"></script><script defer src="landscape.js"></script>
+</head>
+<body data-store="live">
+<main id="desk">
+<header><div><a href="./">二線關</a><span class="divider">／</span><strong>數據回放</strong></div>
+<div class="files"><label for="file" class="button">開啟回放檔</label><input id="file" type="file" accept=".json,application/json"><button id="download" disabled>下載記錄</button></div></header>
+<div class="stage"><section class="chart" aria-label="回放地圖"><div id="map"></div><button id="locate" disabled>顯示可見位置</button></section>
+<aside><div class="inspector"><h1 id="title">尚未開啟回放</h1><label for="role">觀看視角</label><select id="role" disabled><option value="admin">上帝視角</option><option value="boy">男孩</option><option value="worker">工人</option><option value="driver">司機</option><option value="guard">聯防</option></select>
+<h2>當時的提示</h2><p id="task">請選取已儲存的回放。</p><p id="info"></p><ul id="options"></ul>
+<h2>事件記錄</h2><div id="log"></div></div></aside></div>
+<footer><div class="times"><div><small>開局經過</small><strong id="elapsed">00:00:00</strong></div><div><small>香港時間</small><b id="hk">—</b></div></div>
+<input id="seek" type="range" min="0" max="0" value="0" step="1" disabled aria-label="回放時間">
+<div class="controls"><button id="play" disabled>播放</button><select id="speed" aria-label="播放速度"><option value=".5">0.5×</option><option selected>1×</option><option>2×</option><option>4×</option><option>8×</option><option>16×</option></select><select id="jump" disabled aria-label="跳至事件"><option>跳至事件…</option></select></div></footer>
+</main><p id="status" role="status"></p>
+<script type="module" src="replay.mjs"></script></body></html>
