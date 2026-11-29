@@ -87,11 +87,16 @@ export default {async fetch(req,env){
    if(!m)return reply({error:'此設備尚未加入房間'},403)
    if((archiveOps.has(b.op)||b.op==='close')&&m.role!=='admin')return denied()
    if(archiveOps.has(b.op))return reply({error:'關閉房間後才可保存回放'},409)
+   let delegated=null
    const events=[],priorLog=s.game?.log?.[0]
    tick(s,t)
    if(b.op==='action'&&!(m.receipts||[]).includes(b.nonce)){
     if(typeof b.nonce!=='string'||b.nonce.length!==36)return reply({error:'請重新提交'},400)
-    const choice=chosenEvent(s,m,b,t)
+    if(b.asRole!==undefined){
+     if(m.role!=='admin')return reply({error:'僅管理員可代選'},403)
+     delegated=s.members.find(x=>x.role===b.asRole)||{role:b.asRole}
+    }
+    const choice=delegated?chosenEvent(s,delegated,b,t,b.choiceTitle):chosenEvent(s,m,b,t)
     command(s,m,b.action,b,t);events.push(choice)
     m.receipts=[...(m.receipts||[]).slice(-15),b.nonce]
    }
@@ -104,7 +109,7 @@ export default {async fetch(req,env){
    if(b.op==='close')events.push({text:'管理員關閉房間',roles:shared})
    const sendingView=b.op!=='close'&&b.op!=='shown'
    if(sendingView)issuePrompt(m,result,events)
-   const frame=s.started||b.op==='close'?makeFrame(s,t,events,sendingView?m:null,sendingView?result:null):null
+   const frame=s.started||b.op==='close'?makeFrame(s,t,events,delegated||(sendingView?m:null),delegated?snapshot(s,delegated,t):sendingView?result:null):null
    if(b.op==='close'){
     const archive=roomArchive(s,b.code,t);expires=archive.expires
     s={archive,members:s.members.map(({key,role})=>({key,role}))};result=closed(s,m)
