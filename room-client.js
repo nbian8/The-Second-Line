@@ -166,7 +166,25 @@ function staffPanel(v){
  if(chosenPlayer){const m=v.roster.find(x=>x.id===chosenPlayer);if(m)$('detail').textContent=describe(m)}
  if(reviewMode&&!v.review)$('decision').close()
 }
-let victorySession='';
+let victorySession='',presentedOffer=''
+function driverNotice(v){
+ const bribe=v.role==='driver'&&v.actions.some(([id])=>id==='bribe')
+ const priority=v.role==='driver'&&v.actions.some(([id])=>['bribe','take','yes'].includes(id))
+ $('card').classList.toggle('priority-choice',priority)
+ const dialog=$('decision')
+ if(!bribe){
+  if(dialog.open&&dialog.dataset.offer==='bribe')dialog.close()
+  delete dialog.dataset.offer;presentedOffer=''
+  return
+ }
+ const key=session.code+v.started
+ if(presentedOffer===key||document.querySelector('dialog[open]'))return
+ presentedOffer=key
+ dialog.dataset.offer='bribe'
+ details('聯防提出 50 元賄賂','聯防要求你承認載客。收下 50 元，男孩會失去司機庇護；拒絕，則繼續守約送他到交付區。',v.actions.filter(([id])=>id==='bribe'||id==='hide').map(([id,label])=>[label,()=>{dialog.close();act(id)}]))
+}
+$('decision').addEventListener('close',()=>{delete $('decision').dataset.offer})
+
 function receive(v){
  if(v.closed){endRoom(v);return}
  if(stopped||!v.role||v.now<lastStamp)return;lastStamp=v.now;view=v;received=Date.now();sync='進度已同步';
@@ -177,7 +195,7 @@ function receive(v){
  if(v.injured&&!lastInjury){$('response').textContent='男孩已受傷 · 通過鐵絲網已付 30 元。庇護期間仍可能短暫暴露。';lastInjury=true}
  $('lobby-tools').hidden=v.role!=='admin'||!!v.started;
  $('lobby-help').textContent=v.role==='admin'&&!v.started?(v.roster.length?'確認在場玩家的角色後開局。':'將邀請連結傳給四位玩家。'):'';
- drawActions(v);staffPanel(v);mapUpdate();clock();scheduleShown();
+ drawActions(v);staffPanel(v);mapUpdate();clock();driverNotice(v);scheduleShown();
  if(v.won&&v.role==='boy'&&victorySession!==session.code+v.started){victorySession=session.code+v.started;window.showZoneVictory()}$('observe').hidden=v.role!=='admin';
  if(names[v.role]&&!v.end&&watch===null)locate();if((v.end||!names[v.role])&&watch!==null){navigator.geolocation.clearWatch(watch);watch=null}
 }
