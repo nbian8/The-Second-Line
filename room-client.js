@@ -144,9 +144,9 @@ function receive(v){
  if(v.closed){endRoom(v);return}
  if(stopped||!v.role||v.now<lastStamp)return;lastStamp=v.now;view=v;received=Date.now();sync='進度已同步';
  $('identity').textContent=v.title;$('identity').style.setProperty('--role',v.actors.find(a=>a.own)?.color||palette[v.role]||'#656359');
- $('goal').textContent=v.roster?(v.end?'主線結束 · '+v.end:v.started?(v.review?'有待裁定事項':v.roster.length+' 名玩家 · 查看狀態'):'房間 '+session.code+' · '+v.roster.length+'/4 人已進房'):v.task;
+ $('goal').textContent=v.roster?(v.end?'主線結束 · '+v.end:v.paused?'遊戲已暫停':v.started?(v.review?'有待裁定事項':v.roster.length+' 名玩家 · 查看狀態'):'房間 '+session.code+' · '+v.roster.length+'/4 人已進房'):v.task;
  const signature=JSON.stringify([!!v.started,v.task,v.actions,!!v.review,v.end]);
- if(signature!==actionSignature){actionSignature=signature;fold(!(v.roster&&v.started&&!v.review&&!v.end));$('response').textContent=''}
+ if(signature!==actionSignature){actionSignature=signature;fold(v.role==='admin'||!(v.roster&&v.started&&!v.review&&!v.end));$('response').textContent=''}
  if(v.injured&&!lastInjury){$('response').textContent='男孩已受傷 · 通過鐵絲網已付 30 元。庇護期間仍可能短暫暴露。';lastInjury=true}
  $('lobby-tools').hidden=v.role!=='admin'||!!v.started;
  $('lobby-help').textContent=v.role==='admin'&&!v.started?(v.roster.length?'確認在場玩家的角色後開局。':'將邀請連結傳給四位玩家。'):'';
@@ -157,8 +157,9 @@ function receive(v){
 function format(ms){let s=Math.max(0,Math.ceil(ms/1000));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
 function clock(){if(!view)return;const elapsed=Date.now()-received,v=view;
  $('time-label').hidden=!v.started||!!v.end;
- $('clock').textContent=v.end?'已結算':v.started?format(v.started+7200000-v.now-elapsed):'等待開局';
- $('meta').textContent=[v.money!=null?v.money+' 元':'',v.injured?'男孩受傷':'',v.shield!=null?(v.covering?'庇護中 ':'庇護可用 ')+format(v.shield-(v.covering?elapsed:0)):'',v.result,v.feedback].filter(Boolean).join('　');
+ $('time-label').textContent=v.paused?'已暫停':'剩餘時間';
+ $('clock').textContent=v.end?'已結算':v.started?format((v.remainingMs??(v.started+7200000-v.now))-(v.paused?0:elapsed)):'等待開局';
+ $('meta').textContent=[v.money!=null?v.money+' 元':'',v.injured?'男孩受傷':'',v.shield!=null?(v.covering?'庇護中 ':'庇護可用 ')+format(v.shield-(v.covering&&!v.paused?elapsed:0)):'',v.result,v.feedback].filter(Boolean).join('　');
  $('status').textContent=[sync,names[v.role]?(v.actors.find(a=>a.own)&&v.now+elapsed-v.actors.find(a=>a.own).time>20000?'上次定位 '+Math.floor((v.now+elapsed-v.actors.find(a=>a.own).time)/1000)+' 秒前':gps):''].filter(Boolean).join(' · ')}
 async function act(action,extra={}){if(pending||stopped||shutting)return;pending=true;
  $('response').textContent='正在提交…';
