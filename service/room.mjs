@@ -1,7 +1,13 @@
-import {fresh as createGame,names,roles,pts,labels,cargo,act,options,move,setPin,tick as advance,visible} from './rules.mjs'
+import {fresh as createGame,names,roles,pts,labels,cargo,starts,act,options,move,setPin,tick as advance,visible} from './rules.mjs'
 const titles={...names,driver:'出租車司機',guard:'聯防隊員',admin:'管理員',observer:'觀察席',waiting:'等待分配'}
 const palette={boy:'#202020',worker:'#197847',driver:'#ae3532',guard:'#244877'}
 const start={boy:'民樂村 A 點',worker:'民樂村 B 點',driver:'梅林關內',guard:'水圍村'}
+const identityCards={
+ boy:'你要去香港找失去聯絡的家人。你有 30 元，沒有進入特區的通行證。老鄉也在民樂村；你的地圖看不到他，要當面認出他。先到民樂村 A 點，等候開局。',
+ worker:'你第一次持證進深圳上工。通行證只夠自己過關，但有個同鄉也想進去。你有 70 元，可以陪他走、替他付錢，也有合計 20 分鐘的庇護時間。地圖看不到男孩。先到民樂村 B 點，等候開局。',
+ driver:'你可以自由進出二線關，看見四人的定位。走貨每站賺 20 元，貨運與關內接應收入合計 100 元達標。接下關外訂單後，守約送達男孩也能完成個人目標。先到梅林關內起點，等候開局。',
+ guard:'你在關內巡查，要在男孩抵達口岸交付區前找到他。地圖上的定位點沒有姓名；靠近可疑定位點可以查驗。查獲貨物另行記錄，抓到男孩才完成主要任務。先到水圍村起點，等候開局。'
+}
 const member=(s,r)=>s.members.find(m=>m.role===r)
 const check=(ok,msg)=>{if(!ok)throw Error(msg)}
 const valid=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)&&Math.abs(p[0])<=90&&Math.abs(p[1])<=180
@@ -27,6 +33,17 @@ function elapsedMs(s,t){return Math.max(0,(s.pausedAt??t)-s.started-(s.pausedMs|
 function tick(s,t){const g=state(s,t);if(!s.started||s.end||s.pausedAt!=null)return;advance(g,Math.max(0,Math.floor(elapsedMs(s,t)/1000)-g.sec));s.end=g.end}
 function command(s,m,a,b,t){
  tick(s,t);const g=s.game;let r=m.role
+ if(a==='undoAutoCatch'){
+  check(r==='admin'&&b.asRole===undefined&&s.end==='五米內抓獲男孩'&&g.catchUndo,'目前沒有可撤銷的自動抓捕')
+  Object.assign(g,g.catchUndo,{end:'',phase:'play',catchHold:true})
+  delete g.catchUndo;s.end='';s.pausedMs=Math.max(0,t-s.started-g.sec*1000)
+  s.resumedAt=t;for(const player of s.members)delete player.fix
+  note(s,'管理員撤銷自動抓捕，恢復遊戲',t);return
+ }
+ if(a==='offerBribe'){
+  check(r==='admin'&&b.asRole===undefined&&s.started&&!s.end&&!g.port&&!g.answered&&!g.result&&!g.bribe,'目前無法發出選擇')
+  g.bribe=true;note(s,'已向司機發出選擇',t);return
+ }
  if((a==='pause'||a==='resume')&&b.asRole===undefined){
   check(r==='admin'&&s.started&&!s.end,'僅管理員可暫停或繼續進行中的遊戲')
   if(a==='pause'&&s.pausedAt==null){s.pausedAt=t;note(s,'管理員暫停遊戲',t)}
@@ -80,39 +97,68 @@ function snapshot(s,m,t){
  const paused=s.pausedAt!=null
  const actions=(paused?[]:options(g)).filter(o=>o.r===r&&o.ok&&!['begin','ready','approve','dismiss'].includes(o.id))
  if(r==='admin'&&s.started&&!s.end)actions.unshift({id:paused?'resume':'pause',title:paused?'繼續遊戲':'暫停遊戲'})
+ if(r==='admin'&&s.started&&!s.end&&!g.port&&!g.answered&&!g.result&&!g.bribe)actions.push({id:'offerBribe',title:'向司機發出賄賂選擇'})
+ if(r==='admin'&&s.end==='五米內抓獲男孩'&&g.catchUndo)actions.push({id:'undoAutoCatch',title:'撤銷自動抓捕，恢復遊戲'})
  const stage=role=>{
   if(paused)return '遊戲已暫停 · 等候管理員繼續'
-  if(s.end)return '主線結束 · '+s.end
+  if(s.end){
+   if(s.end==='男孩成功抵港')return '主線結束 · 男孩成功抵港'
+   if(s.end==='時間耗盡')return '時間已到，男孩未能在限時內抵港。'
+   return '主線結束 · 男孩被抓獲'
+  }
   if(!s.started&&role==='waiting')return '已進房，等候管理員分配角色'
   if(!s.started)return start[role]?'前往'+start[role]+'，等待開局':'等待角色就位'
-  if(role==='guard')return g.port?'交付區停止追捕':'巡查關內，可現場確認抓獲'
+  if(role==='guard')return g.port?'男孩已進入交付區，請停止追捕。':g.review?'已交管理員裁定，尚未確認抓獲。':'巡查關內，靠近可疑定位點後可查驗。'
   if(role==='driver'&&r==='driver'&&g.bribe)return '聯防提出 50 元賄賂，等待你的決定'
+  if(g.route==='taxi'&&!g.inside.boy&&g.board.includes(role)&&g.board.length<3)return '你已確認同車（'+g.board.length+'/3），等待同行者。三人確認後才結算車費。'
+  if(g.port&&role==='boy')return '追捕已結束。請繼續前往「抵港確認區」，抵達後通關。'
+  if(g.port&&role==='worker')return '男孩已到口岸。'
+  if(g.boarding.length&&g.confirm?.length===g.boarding.length+1&&role==='worker'&&!g.free)return '司機與乘客已確認，請核對接應對象及車費。'
+  if(g.accepted&&g.boarding.length&&[...g.boarding,'worker','driver'].includes(role)){
+   const passengers=g.boarding.map(k=>names[k]).join('、')
+   if(g.confirm?.includes(role))return '你已確認。接應乘客：'+passengers+'，等待其餘確認及結算。'
+   return '接應乘客：'+passengers+'。請在車旁確認乘車安排。'
+  }
   if(role==='driver'&&g.requested)return '收到關內接應請求，請選擇是否接應'
   if(role==='driver'&&g.accepted)return '與乘客會合，確認接應對象與費用'
-  if(role==='driver')return g.result|| (g.route==='taxi'?(g.inside.boy?'送男孩到福田口岸交付區':g.board.length===3?'同車越過梅林檢查站':'前往關外碰頭點接人'):g.route==='request'?'收到關外載客請求，請選擇是否接單':g.job==='cargo'?'前往貨運點，或接應乘客':'等待載客請求或選擇貨運')
+  if(role==='driver')return (g.result==='守約送達'?'你已守約送達，個人訂單完成。':g.result)|| (g.route==='taxi'?(g.inside.boy?'送男孩到福田口岸交付區':g.board.length===3?'同車越過梅林檢查站':'前往關外碰頭點接人'):g.route==='request'?'收到關外載客請求，請選擇是否接單':g.job==='cargo'?('前往第 '+(g.cargo+1)+' 個貨運站，每次交貨收入 20 元。'):'你可以等待載客消息，或查看貨運安排。')
   if(!roles.includes(role))return '查看房間進度'
-  if(!g.met.includes(role))return '到民樂村找老鄉，現場確認會合'
-  if(!g.route)return '與老鄉商量入關路線，由工人確認'
-  if(!g.inside[role])return ({request:'等待司機回復',taxi:'三人確認上車後，一同越過梅林檢查站',pair:'與老鄉從同一破洞一起越線',split:!g.pin?'約定關內再會點':role==='boy'?'按工人指引由破洞越線':'持證從檢查站越線'})[g.route]
+  if(!g.met.includes(role))return '前往民樂村碰頭點。見到老鄉本人後，請確認會合。'
+  if(g.met.length<2)return '你已確認會合，等待老鄉在他的手機確認。'
+  if(!g.route)return (g.refused?'司機拒絕了這次請求。':'你們已會合。')+(role==='worker'?'請與男孩商量，由你選定入關路線。':'請與老鄉商量，由他確認入關路線。')
+  if(!g.inside[role])return ({request:'已請求出租車，等待司機回覆。若成行，你的車費是 '+(role==='boy'?20:30)+' 元。',taxi:'三人確認上車後，一同越過梅林檢查站',pair:'與老鄉從同一個越線點一起入關。男孩支付 30 元，結伴成功可免傷。',split:!g.pin?(role==='worker'?'先在地圖約定關內再會點。':'等老鄉選定再會點。你獨自越線將支付 30 元並受傷。'):role==='boy'?'按老鄉指引獨自越線。你將支付 30 元並受傷。':'持證從檢查站越線'})[g.route]
   if(g.route==='split'&&!g.reunited)return '到約定地點與老鄉會合'
-  if(g.port)return role==='boy'?'正常通關，等待定位確認抵港':'男孩已到口岸'
-  if(g.passengers.includes(role))return role==='worker'?'隨車同行，可下車掩護':(g.bribes?'司機已停止庇護，可隨時離車':'司機庇護中，可隨時離車')
-  return role==='boy'?'前往福田口岸交付區':'現場接應老鄉或分頭掩護'
+  if(['boy','worker'].includes(role)&&!g.port&&(g.reunited||g.route==='taxi'&&g.inside.boy)&&(!g.passengers.includes('boy')||g.bribes>0)){
+   if(g.on)return '工人庇護已生效。'+(g.injured?'受傷期間仍可能短暫暴露。':'')
+   const other=role==='boy'?'worker':'boy',mine=g.coverConsent?.[role],theirs=g.coverConsent?.[other]
+   if(mine!=null&&g.sec-mine<=45)return '你已確認庇護，等待對方確認。'
+   if(theirs!=null&&g.sec-theirs<=45)return '老鄉已確認庇護，請在現場完成確認。'
+   if(mine!=null)return '上次庇護確認已逾時。請在現場重新確認。'
+  }
+  if(['boy','worker'].includes(role)&&g.coverMessage&&!g.on&&!g.port&&!g.passengers.includes('boy')&&!g.requested&&!g.accepted)return g.coverMessage+' '+(role==='boy'?'繼續前往交付區。':'可繼續接應老鄉。')
+  if(g.accepted&&role==='worker')return '司機同意接應，請帶乘客到車旁確認。'
+  if(role==='worker'&&g.pickupDeclined&&!g.port&&!g.accepted&&!g.requested)return '司機婉拒了這次接應。可以繼續同行，或稍後再聯絡。'
+  if(role==='worker'&&g.requested)return '已請求關內接應，等待司機回覆。'
+  if(g.passengers.includes(role))return role==='worker'?'隨車同行，可下車掩護':'你正隨車前往交付區，可隨時離車。'
+  if(role==='worker'&&g.lastPickup?.includes('boy')&&g.passengers.includes('boy'))return '男孩已交由司機接應，你留在車外。'
+  return role==='boy'?'前往福田口岸交付區':'現場接應老鄉，或分頭掩護。'
  }
  const actors=s.members.filter(x=>roles.includes(x.role)&&x.fix&&(staff||x===m||s.started&&visible(g,r,x.role))).map(x=>({p:x.fix.p,time:x.fix.time,acc:x.fix.acc,own:x===m,color:palette[x.role==='worker'&&g.passed?'driver':x.role],label:staff?x.name+' · '+titles[x.role]:x===m?'我':''}))
  const targets=[]
+ if(!s.started&&roles.includes(r))targets.push([starts[r],start[r]])
  if(s.started&&!s.end){
  if((['boy','worker'].includes(r)&&!g.met.includes(r))||(g.route==='taxi'&&!g.inside.boy&&g.board.length<3&&r!=='guard'))targets.push([pts.meet,labels.meet])
  if(r==='worker'&&['pair','split'].includes(g.route)&&!g.inside.boy)targets.push([pts.gap,labels.gap])
  if(g.pin&&['boy','worker'].includes(r)&&!g.reunited)targets.push([g.pin,labels.pin])
  if((g.route==='taxi'&&g.board.length===3&&!g.inside.boy&&r==='driver')||(g.route==='split'&&!g.inside.worker&&r==='worker'))targets.push([pts.gate,labels.gate])
  if(r==='driver'&&g.job==='cargo'&&g.cargo<5&&!g.result)targets.push([cargo[g.cargo],'貨運檢查站'])
+ if(r==='driver'&&g.job==='taxi'&&g.inside.boy&&!g.port)targets.push([pts.port,labels.port])
  if(r==='boy'&&g.inside.boy)targets.push(g.port?[pts.hk,labels.hk]:[pts.port,labels.port])
  }
  const director=r==='admin'&&s.started&&!s.end?roles.map(role=>{
   const ordinary=new Set((paused?[]:options(g)).filter(o=>o.r===role&&o.ok).map(o=>o.id))
   return {role,task:stage(role),money:g.cash[role],choices:options(g,true).filter(o=>o.r===role&&o.ok).map(o=>[o.id,o.title,ordinary.has(o.id)])}
  }):undefined
- return {director,paused,remainingMs:s.started?Math.max(0,7200000-elapsedMs(s,t)):7200000,evidence:r==='admin'&&g.review?s.evidence:null,role:r,title:titles[r],started:s.started,end:s.end,won:g.port&&['男孩成功抵港','抵港'].includes(s.end),now:t,actors,targets,task:stage(r),actions:actions.map(o=>[o.id,o.title]),money:g.cash[r],injured:['boy','worker'].includes(r)&&g.injured,shield:['boy','worker'].includes(r)&&g.inside.boy?g.cover*1000:null,covering:g.on&&['boy','worker'].includes(r),result:r==='driver'||staff?g.result:null,feedback:m.feedback,review:staff&&!paused&&g.review,roster:staff?s.members.filter(x=>roles.includes(x.role)||x.role==='waiting').map(x=>({id:x.id,name:x.name,role:x.role,status:stage(x.role),last:x.fix?.time,acc:x.fix?.acc})):undefined,log:staff?[...g.log.map(([sec,line])=>({line,t:s.started+sec*1000})),...s.log]:undefined}
+ return {catchCount:s.end==='五米內抓獲男孩'?g.catchCount:undefined,identityCard:identityCards[r],atPort:r==='boy'&&g.port,director,paused,remainingMs:s.started?Math.max(0,7200000-elapsedMs(s,t)):7200000,evidence:r==='admin'&&g.review?s.evidence:null,role:r,title:titles[r],started:s.started,end:!staff&&s.end==='五米內抓獲男孩'?'男孩被抓獲':s.end,won:g.port&&['男孩成功抵港','抵港'].includes(s.end),now:t,actors,targets,task:stage(r),actions:actions.map(o=>[o.id,o.title]),money:g.cash[r],injured:['boy','worker'].includes(r)&&g.injured,shield:['boy','worker'].includes(r)&&g.inside.boy?g.cover*1000:null,covering:g.on&&['boy','worker'].includes(r),result:r==='driver'||staff?g.result:null,feedback:r==='guard'?g.inspectResult:m.feedback,review:staff&&!paused&&g.review,roster:staff?s.members.filter(x=>roles.includes(x.role)||x.role==='waiting').map(x=>({id:x.id,name:x.name,role:x.role,status:stage(x.role),last:x.fix?.time,acc:x.fix?.acc})):undefined,log:staff?[...g.log.map(([sec,line])=>({line,t:s.started+sec*1000})),...s.log]:undefined}
 }
 export {command,snapshot,tick,roles}

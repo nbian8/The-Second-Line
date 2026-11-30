@@ -1,12 +1,12 @@
 import {newRoom,command,snapshot,tick} from './room.mjs'
-import {day,indefinitely,shared,event,roomArchive,closed,makeFrame,connectionEvents,issuePrompt,acknowledge,appendRules,chosenEvent} from './recording.mjs'
+import {day,indefinitely,shared,event,roomArchive,closed,makeFrame,connectionEvents,issuePrompt,acknowledge,appendRules,chosenEvent,screenEvents} from './recording.mjs'
 
 const headers={'access-control-allow-origin':'https://nbian8.github.io','access-control-allow-methods':'POST, OPTIONS','access-control-allow-headers':'Content-Type','cache-control':'no-store'}
 const reply=(data,status=200)=>Response.json(data,{status,headers})
 const uuid=()=>crypto.randomUUID()
 const denied=()=>reply({error:'僅管理員可管理回放'},403)
 const archiveOps=new Set(['saveReplay','discardReplay','replayPage'])
-const allowed=new Set(['state','action','fix','join','leaveLobby','shown','close',...archiveOps])
+const allowed=new Set(['screens','state','action','fix','join','leaveLobby','shown','close',...archiveOps])
 
 async function page(db,code,archive,cursor=0){
  if(!Number.isSafeInteger(cursor)||cursor<0)return reply({error:'無效的頁碼'},400)
@@ -64,6 +64,17 @@ export default {async fetch(req,env){
     return reply({error:'房間不存在或已過期'},404)
    }
    let s=JSON.parse(row.state),m=s.members.find(x=>x.key===key)
+   if(b.op==='screens'){
+    if(!m||!['boy','worker','driver','guard'].includes(m.role))return reply({error:'此席位無法提交玩家畫面'},403)
+    if(s.archive?.status==='discarded')return reply({ack:true})
+    const events=screenEvents(s,m,b,t)
+    if(!events.length)return reply({ack:true})
+    const stamp=Math.max(t,s.lastFrameTime||s.archive?.end||0)
+    s.lastFrameTime=stamp
+    if(s.archive)s.archive.end=Math.max(s.archive.end,...events.map(e=>e.shownAt))
+    if(!await commit(db,b.code,row.rev,JSON.stringify(s),row.expires,{t:stamp,views:{},events}))continue
+    return reply({ack:true})
+   }
    if(s.archive){
     if(!m)return reply({error:'房間已關閉'},410)
     const response=await resolveArchive(db,s,m,b,row.rev,t)
@@ -105,14 +116,14 @@ export default {async fetch(req,env){
    if(s.started)connectionEvents(s,m,t,events)
    appendRules(s,priorLog,events)
    let result=snapshot(s,m,t),expires=row.expires
-   if(s.started&&s.recordViews==null)events.unshift({text:'開始記錄',roles:shared})
+   if(s.started&&!s.recordingStarted){s.recordingStarted=true;events.unshift({text:'遊戲開始',roles:shared})}
    if(b.op==='close')events.push({text:'管理員關閉房間',roles:shared})
    const sendingView=b.op!=='close'&&b.op!=='shown'
    if(sendingView)issuePrompt(m,result,events)
-   const frame=s.started||b.op==='close'?makeFrame(s,t,events,delegated||(sendingView?m:null),delegated?snapshot(s,delegated,t):sendingView?result:null):null
+   const frame=s.started||s.members.some(player=>['boy','worker','driver','guard'].includes(player.role))||b.op==='close'?makeFrame(s,t,events,delegated||(sendingView?m:null),delegated?snapshot(s,delegated,t):sendingView?result:null):null
    if(b.op==='close'){
     const archive=roomArchive(s,b.code,t);expires=archive.expires
-    s={archive,members:s.members.map(({key,role})=>({key,role}))};result=closed(s,m)
+    s={archive,members:s.members.map(({key,role,screenReceipts})=>({key,role,screenReceipts}))};result=closed(s,m)
    }else if(b.op==='shown')result={ack:true}
    else{
     if(m.role==='admin')result.invite=s.invite

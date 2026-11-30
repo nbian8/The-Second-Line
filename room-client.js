@@ -27,7 +27,7 @@ $('fold').onclick=()=>fold($('sheet').hidden);
 $('back').onclick=()=>$('decision').close();
 $('decision').addEventListener('close',()=>{chosenPlayer=null;reviewMode=false});
 function details(title,body,buttons=[]){
- $('dialog-title').textContent=title;$('detail').textContent=body;
+ $('dialog-title').textContent=title;$('detail').textContent=body;$('back').textContent='返回地圖';
  $('decision-actions').replaceChildren(...buttons.map(([text,fn])=>{const b=document.createElement('button');b.textContent=text;b.onclick=fn;return b}));
  if(!$('decision').open)$('decision').showModal()
 }
@@ -57,8 +57,8 @@ async function call(body,identity=session){
  let res;try{res=await fetch(api,{method:'POST',body:JSON.stringify({...identity,...body}),headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(15000)})}catch{throw Error('暫時無法連線，請檢查網絡後重試。')}
  const data=await res.json();if(!res.ok)throw Object.assign(Error(data.error||'連接失敗'),{status:res.status});return data;
 }
-function enter(s){session=s;localStorage.setItem(storeKey,JSON.stringify(s));$('entry').hidden=true;$('game').hidden=false;
- $('entry').querySelector('iframe').removeAttribute('src');$('atlas').src='./geo.html?embed=1&field=1&live=1&v=4';$('identity').textContent='房間 '+s.code;$('goal').textContent='正在恢復房間…';refresh()}
+function enter(s,fromLogin=true){session=s;startScreenJournal(s,fromLogin);localStorage.setItem(storeKey,JSON.stringify(s));$('entry').hidden=true;$('game').hidden=false;
+ $('entry').querySelector('iframe').removeAttribute('src');$('atlas').src='./geo.html?embed=1&field=1&live=1&v=5';$('identity').textContent='房間 '+s.code;$('goal').textContent='正在恢復房間…';refresh()}
 async function login(create){
  if(pending)return;pending=true;$('join-error').textContent='正在連接房間…';
  try{const code=join.elements.code.value.trim().toUpperCase(),saved=stored('second-line-key-'+code);
@@ -96,15 +96,59 @@ function controls(actions){
    if(!missing.length){act('begin');return}
    details('人未到齊，現在開局？',view.roster.length+'/4 名玩家已分配角色。空缺：'+missing.map(r=>names[r]).join('、')+'。開局後立即計時，本房間將停止接收新玩家。',[['確認提前開局',()=>{$('decision').close();act('begin',{confirmMissing:missing})}]])
   }
+  else if(a==='viewPort')focusPort();
+  else if(decisionGuide(a,view.role))confirmChoice(a,l);
   else if(a==='reviewDetails')review();
   else if(a==='fieldReview'){details('現場復核','僅在現場已發現男孩、需要裁判核對時提交。',[['提交復核申請',sendReview]]);addPhotoInput()}
   else if(a==='caught'||a==='catch')details('現場確認抓獲','請核對現場身份，確認後本局主線結束。',[['確認已抓獲',()=>submitDecision(a)]]);
   else act(a)
  };return b}));
 }
+function decisionGuide(id,role){
+ const copy={
+  pair:'一起從同一個遊戲越線點入關。男孩支付 30 元，結伴成功不會受傷；你仍是綠點。',
+  split:'先約好關內再會點。你持證過站後變為紅點；男孩獨自翻網會支付 30 元並受傷。你們仍看不到彼此的位置。',
+  request:'司機接單後，三人須在碰頭點確認同車。你付 30 元，男孩付 20 元。現在只會發出請求。',
+  take:'到民樂村接兩名乘客，三人確認同車後共收 50 元。守約把男孩送到交付區即完成訂單。',
+  cargo:'共 5 個貨運站，每次到站交貨賺 20 元。仍可接應關內乘客，但不能再接關外載客訂單。',
+  pickup:'司機可只接男孩、只接你，或接兩人。每人 20 元，由你在場代付；司機也可免費搭載。你可以留在車外掩護。',
+  exit:role==='boy'?'離車後，你要自行前往交付區，也不再享有隨車庇護。確定離車？':'男孩可以繼續隨車，你可以留在車外掩護。',
+  pay:'請核對乘客及費用。確認後會完成接應，收費按按鈕列出的金額結算。',
+  undoAutoCatch:'撤銷這次自動抓捕，恢復抓捕前的進度和餘時。待雙方有效定位分開後，再恢復自動判定。',
+  offerBribe:'司機會在自己的手機收到私人選擇，由他決定是否守約。此操作不會替他作答。'
+ }
+ return copy[id]
+}
+function confirmChoice(id,label){
+ details(label,decisionGuide(id,view.role),[[id==='cargo'?'選定貨運':label,()=>submitDecision(id)]])
+}
+function focusPort(){const atlas=$('atlas');atlas.contentWindow.postMessage({type:'view-port-target'},location.origin)}
+function showIdentity(){
+ if(!view?.identityCard)return
+ details('你是'+view.title,view.identityCard,[[view.started?'查看當前任務':'我知道了，查看起點',()=>$('decision').close()]])
+}
+$('role-card').onclick=()=>{$('settings').close();showIdentity()}
+const seenGuides=new Set()
+function noticeOnce(v,tag,show){
+ const key='sz-guide-'+session.code+'-'+v.role+'-'+tag
+ if(seenGuides.has(key)||stored(key)||document.querySelector('dialog[open]'))return
+ seenGuides.add(key);try{localStorage.setItem(key,'true')}catch{}
+ show()
+}
+function playerGuide(v){
+ $('role-card').hidden=!v.identityCard
+ if(!v.identityCard||v.paused)return
+ if(v.end){
+  if(!(v.won&&v.role==='boy'))noticeOnce(v,'end-'+v.end+'-'+(v.catchCount||0),()=>details('本局結束',v.task+(v.role==='driver'&&v.result?'　你的個人結果：'+v.result:'')))
+  return
+ }
+ noticeOnce(v,'identity',showIdentity)
+ if(v.atPort)noticeOnce(v,'delivery',()=>details('已抵達交付區，追捕結束','請繼續前往地圖上的「抵港確認區」。抵達後才算通關，倒數仍在繼續。',[['查看抵港確認區',()=>{$('decision').close();focusPort()}]]))
+}
 function drawActions(v){
  let actions=v.actions.filter(([a])=>a!=='review').map(([a,label])=>[a,a==='wireCross'?'支付 30 元並通過':label]);
  if(picking&&!actions.some(([a])=>a==='pin')&&!(delegatedPin&&v.director?.some(row=>row.choices.some(([a])=>a==='pin')))){picking=false;mapUpdate()}
+ if(v.atPort&&!v.end&&!v.paused)actions.push(['viewPort','查看抵港確認區']);
  if(picking)actions=[['cancelPin','取消'],['savePin','確認約在這裡']];
  if(v.role==='guard'&&v.actions.some(([a])=>a==='review'))actions.push(['fieldReview','現場復核']);
  if(v.role==='admin'&&!v.started&&v.roster.length&&v.roster.every(x=>names[x.role]))actions.push(['begin',v.roster.length<4?'提前開始遊戲':'確認就位，開始遊戲']);
@@ -169,7 +213,7 @@ function staffPanel(v){
 let victorySession='',presentedOffer=''
 function driverNotice(v){
  const bribe=v.role==='driver'&&v.actions.some(([id])=>id==='bribe')
- const priority=v.role==='driver'&&v.actions.some(([id])=>['bribe','take','yes'].includes(id))
+ const priority=!!names[v.role]&&v.actions.some(([id])=>['bribe','take','yes','board','ride','pay','gift','charge','cover'].includes(id))
  $('card').classList.toggle('priority-choice',priority)
  const dialog=$('decision')
  if(!bribe){
@@ -181,21 +225,23 @@ function driverNotice(v){
  if(presentedOffer===key||document.querySelector('dialog[open]'))return
  presentedOffer=key
  dialog.dataset.offer='bribe'
- details('聯防提出 50 元賄賂','聯防要求你承認載客。收下 50 元，男孩會失去司機庇護；拒絕，則繼續守約送他到交付區。',v.actions.filter(([id])=>id==='bribe'||id==='hide').map(([id,label])=>[label,()=>{dialog.close();act(id)}]))
+ details('聯防提出 50 元賄賂','聯防要求你承認載客。收下 50 元，男孩會失去司機庇護；拒絕，則繼續守約送他到交付區。',v.actions.filter(([id])=>id==='bribe'||id==='hide').map(([id,label])=>[label,()=>{dialog.close();act(id)}]));$('back').textContent='稍後決定'
 }
 $('decision').addEventListener('close',()=>{delete $('decision').dataset.offer})
 
 function receive(v){
  if(v.closed){endRoom(v);return}
- if(stopped||!v.role||v.now<lastStamp)return;lastStamp=v.now;view=v;received=Date.now();sync='進度已同步';
+ if(stopped||!v.role||v.now<lastStamp)return;const previousEnd=view?.end;lastStamp=v.now;view=v;received=Date.now();sync='進度已同步';
  $('identity').textContent=v.title;$('identity').style.setProperty('--role',v.actors.find(a=>a.own)?.color||palette[v.role]||'#656359');
  $('goal').textContent=v.roster?(v.end?'主線結束 · '+v.end:v.paused?'遊戲已暫停':v.started?(v.review?'有待裁定事項':v.roster.length+' 名玩家 · 查看狀態'):'房間 '+session.code+' · '+v.roster.length+'/4 人已進房'):v.task;
  const signature=JSON.stringify([!!v.started,v.task,v.actions,!!v.review,v.end]);
  if(signature!==actionSignature){actionSignature=signature;fold(v.role==='admin'||!(v.roster&&v.started&&!v.review&&!v.end));$('response').textContent=''}
+ if(!previousEnd&&view.end&&$('decision').open&&$('dialog-title').textContent!=='本局結束')$('decision').close();
+ if(!view.end&&$('decision').open&&$('dialog-title').textContent==='本局結束')$('decision').close();
  if(v.injured&&!lastInjury){$('response').textContent='男孩已受傷 · 通過鐵絲網已付 30 元。庇護期間仍可能短暫暴露。';lastInjury=true}
  $('lobby-tools').hidden=v.role!=='admin'||!!v.started;
  $('lobby-help').textContent=v.role==='admin'&&!v.started?(v.roster.length?'確認在場玩家的角色後開局。':'將邀請連結傳給四位玩家。'):'';
- drawActions(v);staffPanel(v);mapUpdate();clock();driverNotice(v);scheduleShown();
+ drawActions(v);staffPanel(v);mapUpdate();clock();driverNotice(v);playerGuide(v);scheduleShown();
  if(v.won&&v.role==='boy'&&victorySession!==session.code+v.started){victorySession=session.code+v.started;window.showZoneVictory()}$('observe').hidden=v.role!=='admin';
  if(names[v.role]&&!v.end&&watch===null)locate();if((v.end||!names[v.role])&&watch!==null){navigator.geolocation.clearWatch(watch);watch=null}
 }
@@ -212,7 +258,7 @@ async function act(action,extra={}){if(pending||stopped||shutting)return;pending
  let next;try{next=await call(payload)}catch(e){
    if(stopped||shutting||e.status&&e.status<500)throw e;
    next=await call(payload);
- }if(action==='pin'){picking=false;delegatedPin=null}receive(next);if(stopped)return;if(action==='wireCross')$('response').textContent='已受傷 · 已扣 30 元。庇護期間仍可能短暫暴露。';else $('response').textContent=action==='pin'?'約定地點已同步給兩人。':'操作已確認。'}
+ }if(action==='pin'){picking=false;delegatedPin=null}receive(next);if(stopped)return;if(action==='wireCross')$('response').textContent='已確認翻網入關。';else if(action.startsWith('inspect'))$('response').textContent=next.feedback||'查驗已完成。';else $('response').textContent=action==='pin'?'約定地點已同步給兩人。':'操作已確認。'}
  catch(e){$('response').textContent=action==='review'?'當前無法提交復核，請與裁判聯繫。':e.message;refresh()}finally{pending=false}}
 async function refresh(){if(!session||polling||stopped||shutting)return;polling=true;try{receive(await call({op:'state'}))}
  catch(e){if([403,404,410].includes(e.status)){endRoom({closed:true,expired:true});return}if(stopped)return;sync='等待重新連接';$('status').textContent=sync;clock()}finally{polling=false}}
@@ -235,7 +281,7 @@ $('lobby-invite').onclick=()=>invite(false);$('invite').onclick=()=>invite(false
 const syncTimer=setInterval(()=>{if(!document.hidden)refresh()},3000);
 const fixTimer=setInterval(()=>{if(!document.hidden&&!stopped&&!shutting&&names[view?.role]&&!view.end&&navigator.geolocation)navigator.geolocation.getCurrentPosition(fix,geoError,opts)},12000);
 const clockTimer=setInterval(clock,1000);
-if(session?.token&&session?.code&&(!params.get('room')||inviteCode===session.code))enter(session);else session=null;
+
 
 function syncMapInsets(){
  if(!view)return;
@@ -246,6 +292,51 @@ function syncMapInsets(){
 new ResizeObserver(syncMapInsets).observe($('card'));
 $('atlas').addEventListener('load',syncMapInsets);
 
+// Persist changes in what the player actually sees, independently of polling.
+let screenQueue=[],screenKey='',screenBusy=false,lastScreen='',screenPaint=0
+function startScreenJournal(identity,fromLogin){
+ screenKey='sz-room-screens-'+identity.code
+ screenQueue=stored(screenKey)||[]
+ if(fromLogin&&!$('entry').hidden&&!document.hidden){
+  const entry={title:'進入二線關',body:$('entry').innerText,buttons:[...$('entry').querySelectorAll('button')].filter(n=>n.getClientRects().length).map(n=>n.innerText),clock:'',running:false}
+  enqueueScreen(entry,JSON.stringify(entry))
+ }
+}
+function saveScreens(){try{localStorage.setItem(screenKey,JSON.stringify(screenQueue))}catch{}}
+function enqueueScreen(screen,signature){
+ if(signature===lastScreen||!screenKey)return
+ lastScreen=signature;screenQueue.push({id:crypto.randomUUID(),at:Date.now(),screen});saveScreens()
+}
+function captureScreen(){
+ if(!session||!view||document.hidden||(!names[view.role]&&view.role!=='waiting'))return
+ const dlg=[...document.querySelectorAll('dialog[open]')].at(-1)
+ const visible=node=>node&&node.getClientRects().length
+ const title=(dlg?.querySelector('h1,h2')?.innerText||$('goal').innerText||'遊戲地圖').trim()
+ const root=dlg||$('game')
+ const body=dlg?[...dlg.querySelectorAll('p,details[open],label')].filter(visible).map(n=>n.innerText):['identity','meta','response','status','notice'].map($).filter(visible).map(n=>n.innerText)
+ const buttons=[...root.querySelectorAll('button,summary')].filter(visible).map(n=>n.innerText.trim()||n.getAttribute('aria-label')).filter(Boolean)
+ const screen={title,body:body.filter(Boolean).join('\n').slice(0,8000),buttons,clock:dlg?'':$('clock').innerText,running:!dlg&&!!view.started&&!view.paused&&!view.end}
+ const signature=JSON.stringify([title,screen.body.replace(/(庇護中 )\d+:\d+/g,'$1計時').replace(/上次定位 \d+ 秒前/g,'上次定位逾時'),buttons,screen.running,screen.running?'':screen.clock])
+ enqueueScreen(screen,signature)
+ flushScreens()
+}
+async function flushScreens(){
+ if(screenBusy||!names[view?.role]||!screenQueue.length)return
+ screenBusy=true
+ const batch=screenQueue.slice(0,12)
+ try{
+  const response=await call({op:'screens',screens:batch})
+  if(response.ack){screenQueue.splice(0,batch.length);saveScreens()}
+ }catch{ return }finally{screenBusy=false}
+ if(screenQueue.length)flushScreens()
+}
+function queueScreen(){
+ if(screenPaint||document.hidden||!session)return
+ screenPaint=requestAnimationFrame(()=>{screenPaint=requestAnimationFrame(()=>{screenPaint=0;captureScreen()})})
+}
+new MutationObserver(queueScreen).observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['open','hidden','disabled']})
+document.addEventListener('click',captureScreen,true)
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)queueScreen()})
 // Confirm exposure only after the role's task and options have had a paint
 // opportunity in a visible tab. A state fetch on a background phone is not a view.
 function scheduleShown(){
@@ -371,3 +462,5 @@ async function archiveLibrary(){
 }
 $('archives').onclick=()=>archiveLibrary().catch(e=>say(e.message));
 $('record-dialog').addEventListener('cancel',e=>{if(recordBusy||terminal)e.preventDefault()});
+
+if(session?.token&&session?.code&&(!params.get('room')||inviteCode===session.code))enter(session,false);else session=null;

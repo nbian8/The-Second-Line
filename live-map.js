@@ -45,6 +45,11 @@ function mountLiveMap(){
    document.body.style.setProperty('--sheet-space',bottomInset+'px');
    document.body.style.setProperty('--top-space',topInset+'px');return
   }
+  if(e.data?.type==='view-port-target'){
+   const target=(data?.targets||[]).find(x=>x[1]==='抵港確認區')
+   if(target)map.setView(target[0],17)
+   return
+  }
   if(e.data?.type==='pin-submit'&&!cross.hidden){const c=map.getCenter();send('field-pick',{p:[c.lat,c.lng]});return}
   if(e.data?.type!=='field')return;
   data=e.data;last=Date.now();cross.hidden=!data.pick;locateLabel.textContent=data.staff?'查看全員':'我的位置';

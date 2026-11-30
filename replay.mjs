@@ -12,23 +12,27 @@ const clock=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Hong_Kong',hour12:fa
 const pad=n=>String(n).padStart(2,'0')
 function elapsed(ms){let s=Math.max(0,Math.floor(ms/1000));return [Math.floor(s/3600),Math.floor(s/60)%60,s%60].map(pad).join(':')}
 function lastAt(arr,t){let lo=0,hi=arr.length;while(lo<hi){const mid=(lo+hi)>>>1;if(arr[mid].t<=t)lo=mid+1;else hi=mid}return lo-1}
-let data,views,events,position=0,playing=false,wall=0,lastPaint='',lastLog='',loadID=0,animation=0,isSolo=false
+let data,views,events,screens,position=0,playing=false,wall=0,lastPaint='',lastLog='',loadID=0,animation=0,isSolo=false
 const role=()=>el('role').value
 const validPoint=p=>Array.isArray(p)&&p.length===2&&Number.isFinite(p[0])&&Math.abs(p[0])<=90&&Number.isFinite(p[1])&&Math.abs(p[1])<=180
 function note(text){el('status').textContent=text}
 function stop(){cancelAnimationFrame(animation);playing=false;el('play').textContent='播放'}
 function load(record){
  if(record?.format!=='second-line-replay-v1'||!Array.isArray(record.frames)||!Number.isFinite(record.archive?.start)||!Number.isFinite(record.archive?.end)||record.archive.end<record.archive.start)throw Error('回放檔格式或時間無效')
- const projected={},logged={}
- for(const r of roles){projected[r]=[];logged[r]=[]}
+ const projected={},logged={},seen={}
+ for(const r of roles){projected[r]=[];logged[r]=[];seen[r]=[]}
  let prior=-Infinity
  for(const frame of record.frames){
   if(!Number.isFinite(frame.t)||frame.t<prior)throw Error('回放時間順序無效')
   prior=frame.t
   for(const r of roles){const v=frame.views?.[r];if(v)projected[r].push({t:frame.t,v})}
-  for(const e of frame.events||[])if(typeof e?.text==='string'&&Array.isArray(e.roles))for(const r of roles)if(e.roles.includes(r))logged[r].push({t:frame.t,text:e.text})
+  for(const e of frame.events||[]){
+   if(e.screen&&roles.includes(e.screenRole)&&Number.isFinite(e.shownAt))seen[e.screenRole].push({t:e.shownAt,screen:e.screen})
+  }
+  for(const e of frame.events||[])if(typeof e?.text==='string'&&Array.isArray(e.roles))for(const r of roles)if(e.roles.includes(r))logged[r].push({t:e.screen&&Number.isFinite(e.shownAt)?e.shownAt:frame.t,text:e.text})
  }
- stop();isSolo=record.archive.mode==='solo'||(record.archive.players||[]).some(p=>typeof p==='string');views=projected;events=logged;data=record;position=record.archive.start;el('role').value='admin'
+ for(const r of roles){seen[r].sort((a,b)=>a.t-b.t);logged[r].sort((a,b)=>a.t-b.t)}
+ screens=seen;stop();isSolo=record.archive.mode==='solo'||(record.archive.players||[]).some(p=>typeof p==='string');views=projected;events=logged;data=record;position=record.archive.start;el('role').value='admin'
  el('title').textContent=record.archive.title||'本局回放';el('seek').max=record.archive.end-record.archive.start
  for(const id of ['download','role','seek','play','locate','jump'])el(id).disabled=false
  switchRole();map.fitBounds(district);note('')
@@ -56,8 +60,29 @@ function sessionClock(t){
 function draw(){
  const r=role(),idx=lastAt(views[r],position),v=views[r][idx]?.v
  const stale=(v?.actors||[]).map(a=>Number.isFinite(a.time)&&position-a.time>20000).join(',')
- const sig=r+':'+idx+':'+stale
- if(sig!==lastPaint){showView(v);lastPaint=sig}
+ const si=lastAt(screens[r],position),item=screens[r][si],screen=item?.screen
+ const sig=r+':'+idx+':'+stale+':'+si
+ if(sig!==lastPaint){
+  showView(v);lastPaint=sig
+  el('screen-label').textContent=screen?'當時顯示的畫面':'當時的提示'
+  if(screen){
+   el('task').textContent=screen.title;el('info').textContent=screen.body
+   el('options').replaceChildren(...(screen.buttons||[]).map(label=>{const li=document.createElement('li');li.textContent=label;return li}))
+  }else if(r!=='admin'&&screens[r].length){el('task').textContent='尚未收到玩家畫面記錄';el('info').textContent='';el('options').replaceChildren()}
+ }
+ let shownClock=screen?.clock||''
+ if(screen?.running&&/^\d+:\d{2}$/.test(shownClock)){
+  const [m,s]=shownClock.split(':').map(Number),left=Math.max(0,m*60+s-Math.floor((position-item.t)/1000))
+  shownClock=Math.floor(left/60)+':'+pad(left%60)
+ }
+ if(screen&&screen.running){
+  const delta=Math.max(0,Math.floor((position-item.t)/1000))
+  const text=screen.body.replace(/(庇護中 )(\d+):(\d{2})/,(_,prefix,m,s)=>{
+   const left=Math.max(0,Number(m)*60+Number(s)-delta);return prefix+Math.floor(left/60)+':'+pad(left%60)
+  }).replace(/上次定位 (\d+) 秒前/,(_,age)=>'上次定位 '+(Number(age)+delta)+' 秒前')
+  if(el('info').textContent!==text)el('info').textContent=text
+ }
+ el('screen-clock').textContent=shownClock
  const n=lastAt(events[r],position)
  if(lastLog!==r+':'+n){el('log').replaceChildren()
   for(let i=n;i>=0&&i>n-8;i--){const e=events[r][i],btn=document.createElement('button'),stamp=document.createElement('time');stamp.textContent=sessionClock(e.t);btn.append(stamp,document.createTextNode(e.text));btn.onclick=()=>seek(e.t);el('log').append(btn)}

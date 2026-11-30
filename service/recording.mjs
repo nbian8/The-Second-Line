@@ -7,7 +7,7 @@ export const shared=['admin',...roles]
 const audience=role=>role==='admin'?['admin']:['admin',role]
 export const event=(text,role='admin')=>({text,roles:audience(role)})
 export function roomArchive(s,code,t){
- return {code,start:s.started||s.created||t,end:Math.max(t,s.lastFrameTime||0),title:s.end||'管理員提前結束',status:'pending',expires:t+day,
+ return {code,gameStart:s.started||null,start:s.created||s.started||t,end:Math.max(t,s.lastFrameTime||0),title:s.end||'管理員提前結束',status:'pending',expires:t+day,
   players:s.members.filter(m=>roles.includes(m.role)).map(({role,name})=>({role,name}))}
 }
 export function closed(s,m){
@@ -78,4 +78,24 @@ export function chosenEvent(s,m,b,t,choiceTitle){
  const v=snapshot(s,m,t)
  const title=choiceTitle||v.actions.find(([id])=>id===b.action)?.[1]||({begin:'開始遊戲',approve:'確認現場抓獲',dismiss:'駁回復核',pin:'確認再會地點',assign:'確認角色分配'})[b.action]||b.action
  return event((names[m.role]||'管理員')+'選擇「'+title+'」',m.role)
+}
+
+// Receipts are authored by the authenticated seat. They never change gameplay.
+export function screenEvents(s,m,b,t){
+ if(!roles.includes(m.role))throw Error('此席位無法提交玩家畫面')
+ if(!Array.isArray(b.screens)||!b.screens.length||b.screens.length>12)throw Error('畫面記錄格式無效')
+ const events=[]
+ m.screenReceipts??=[]
+ for(const item of b.screens){
+  if(!item||typeof item.id!=='string'||item.id.length!==36||!Number.isFinite(item.at))throw Error('畫面記錄無效')
+  if(m.screenReceipts.includes(item.id))continue
+  const x=item.screen
+  if(!x||typeof x.title!=='string'||typeof x.body!=='string'||x.body.length>8000||!Array.isArray(x.buttons)||x.buttons.length>60)throw Error('畫面內容無效')
+  const screen={title:x.title.slice(0,160),body:x.body,buttons:x.buttons.map(v=>String(v).slice(0,200)),clock:String(x.clock||'').slice(0,32),running:!!x.running}
+  const shownAt=Math.max(s.created||s.archive?.start||0,Math.min(t,item.at))
+  events.push({...event(names[m.role]+' · 畫面已顯示：'+screen.title,m.role),screen,screenRole:m.role,shownAt})
+  m.screenReceipts.push(item.id)
+ }
+ m.screenReceipts=m.screenReceipts.slice(-128)
+ return events
 }
