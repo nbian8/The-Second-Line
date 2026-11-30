@@ -421,7 +421,7 @@ function archiveDescription(a){
  const elapsed=Math.max(0,Math.floor((a.end-a.start)/1000));
  return [a.title,'房間 '+a.code,hkTime.format(a.start)+'（香港時間）',
   '記錄時長 '+Math.floor(elapsed/60)+' 分 '+elapsed%60+' 秒',
-  (a.players||[]).map(p=>p.name+'（'+(names[p.role]||p.role)+'）').join('、')].filter(Boolean).join('\n');
+  (a.players||[]).map(p=>names[p.role]||p.role).join('、')].filter(Boolean).join('\n');
 }
 function openArchive(a){location.assign('./replay.html?id='+encodeURIComponent(a.code))}
 function showArchive(a,atEnd=false){

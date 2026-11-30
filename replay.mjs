@@ -1,13 +1,24 @@
 const el=id=>document.getElementById(id)
 const roles=['admin','boy','worker','driver','guard']
-const district=[[22.508,114.025],[22.609,114.078]]
-const map=L.map('map',{preferCanvas:true,minZoom:2,maxZoom:20}).fitBounds(district)
-map.attributionControl.setPrefix(false)
-map.attributionControl.addAttribution('© OpenStreetMap')
-createAtlasContext(district).addTo(map)
-for(const line of [secondLine,historicalPortLine])L.polyline(line,{color:'#728272',weight:2,dashArray:'6 4',interactive:false}).addTo(map)
-const symbols=L.layerGroup().addTo(map)
-new ResizeObserver(()=>map.invalidateSize({pan:false})).observe(el('map'))
+let atlas,symbols,modern=false
+const frame=el('atlas')
+frame.addEventListener('load',()=>{
+ atlas=frame.contentWindow.replayAtlas
+ if(!atlas)return
+ symbols=atlas.L.layerGroup().addTo(atlas.map)
+ if(data){lastPaint='';draw()}
+})
+frame.src='geo.html?embed=1&replay=1&v=3'
+el('layer').onclick=()=>{
+ if(!atlas)return
+ modern=!modern;atlas.layerMode(modern);el('layer').textContent=modern?'1994 簡圖':'今日街圖'
+}
+el('panel').onclick=()=>{
+ const hidden=el('desk').classList.toggle('map-only')
+ el('details').hidden=hidden
+ el('panel').setAttribute('aria-expanded',String(!hidden))
+ el('panel').textContent=hidden?'展開記錄':'收起記錄'
+}
 const clock=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Hong_Kong',hour12:false,hour:'2-digit',minute:'2-digit',second:'2-digit'})
 const pad=n=>String(n).padStart(2,'0')
 function elapsed(ms){let s=Math.max(0,Math.floor(ms/1000));return [Math.floor(s/3600),Math.floor(s/60)%60,s%60].map(pad).join(':')}
@@ -35,19 +46,36 @@ function load(record){
  screens=seen;stop();isSolo=record.archive.mode==='solo'||(record.archive.players||[]).some(p=>typeof p==='string');views=projected;events=logged;data=record;position=record.archive.start;el('role').value='admin'
  el('title').textContent=record.archive.title||'本局回放';el('seek').max=record.archive.end-record.archive.start
  for(const id of ['download','role','seek','play','locate','jump'])el(id).disabled=false
- switchRole();map.fitBounds(district);note('')
+ switchRole();atlas?.overview();note('')
 }
 function optionsFor(v){return (Array.isArray(v?.actions)?v.actions:[]).map(a=>Array.isArray(a)?a[1]:a.title).filter(x=>typeof x==='string')}
 function showView(v){
- symbols.clearLayers()
- for(const a of v?.actors||[]){if(!validPoint(a.p))continue
-  const stale=!isSolo&&Number.isFinite(a.time)&&position-a.time>20000
-  if(stale&&role()==='guard'&&!a.own)continue
-  const dot=L.circleMarker(a.p,{radius:a.own?8:6,weight:2,color:a.own?'#fff':'#394138',fillColor:/^#[0-9a-f]{3,8}$/i.test(a.color)?a.color:'#687c6a',fillOpacity:stale ? 0.35 : 0.95}).addTo(symbols)
-  if(a.label||stale){const tag=document.createElement('span');tag.textContent=[a.label,stale?'定位逾時':''].filter(Boolean).join(' · ');dot.bindTooltip(tag,{permanent:!!a.label,direction:'top'})}
- }
- for(const dest of v?.targets||[]){if(!Array.isArray(dest)||!validPoint(dest[0]))continue
-  const tag=document.createElement('span');tag.textContent=dest[1];L.circleMarker(dest[0],{radius:4,weight:1,color:'#797b62'}).addTo(symbols).bindTooltip(tag,{permanent:true,direction:'bottom'})
+ if(symbols){
+  const {L}=atlas
+  symbols.clearLayers()
+  const entries=new Map()
+  const titles={boy:'男孩',worker:'工人',driver:'出租車司機',guard:'聯防隊員'}
+  for(const a of v?.actors||[]){
+   if(!validPoint(a.p))continue
+   const stale=!isSolo&&Number.isFinite(a.time)&&position-a.time>20000
+   if(stale&&role()==='guard'&&!a.own)continue
+   const color=/^#[0-9a-f]{3,8}$/i.test(a.color)?a.color:'#687c6a'
+   const suffix=String(a.label||'').split(' · ').pop()
+   const label=a.own?titles[role()]:({男孩:'男孩',工人:'工人',司機:'出租車司機',出租車司機:'出租車司機',聯防:'聯防隊員',聯防隊員:'聯防隊員'})[suffix]
+   const text=(label||'可見定位')+(stale?'（定位逾時）':'')
+   const key=color+'|'+text
+   entries.set(key,{color,text})
+   L.circleMarker(a.p,{radius:a.own?8:6,weight:2,color:a.own?'#fff':color,fillColor:color,fillOpacity:stale?.35:.95,dashArray:stale?'3 2':null,interactive:false}).addTo(symbols)
+  }
+  el('legend').replaceChildren(...Array.from(entries.values(),({color,text})=>{
+   const span=document.createElement('span'),dot=document.createElement('i')
+   dot.style.backgroundColor=color;span.append(dot,text);return span
+  }))
+  for(const dest of v?.targets||[]){if(!Array.isArray(dest)||!validPoint(dest[0]))continue
+   const tag=document.createElement('span');tag.textContent=dest[1]
+   L.circle(dest[0],{radius:45,color:'#555',weight:1,fillOpacity:.04,interactive:false}).addTo(symbols)
+   L.marker(dest[0],{icon:L.divIcon({className:'sq',iconSize:[8,8]}),interactive:false}).addTo(symbols).bindTooltip(tag,{permanent:true,direction:'top'})
+  }
  }
  el('task').textContent=v?.task||'此刻沒有已記錄的提示'
  el('info').textContent=Array.isArray(v?.info)?v.info.join(' · '):''
@@ -96,7 +124,7 @@ el('role').onchange=switchRole
 el('jump').onchange=()=>{if(el('jump').value!=='')seek(events[role()][Number(el('jump').value)].t);el('jump').value=''}
 el('seek').oninput=()=>seek(data.archive.start+Number(el('seek').value))
 el('play').onclick=()=>{if(playing){stop();return}if(position===data.archive.end)seek(data.archive.start);playing=true;wall=performance.now();el('play').textContent='暫停';animation=requestAnimationFrame(step)}
-el('locate').onclick=()=>{const points=symbols.getLayers().map(l=>l.getLatLng());map.fitBounds(points.length?L.latLngBounds(points):district,{padding:[35,35],maxZoom:17})}
+el('locate').onclick=()=>{if(!atlas)return;const points=symbols.getLayers().map(l=>l.getLatLng());if(points.length)atlas.map.fitBounds(atlas.L.latLngBounds(points),{padding:[35,35],maxZoom:17});else atlas.overview()}
 el('download').onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='二線關-'+(data.archive.code||'回放')+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 el('file').onchange=async e=>{const file=e.target.files[0],n=++loadID;if(!file)return;try{const parsed=JSON.parse(await file.text());if(n===loadID)load(parsed)}catch(err){note('無法開啟回放檔：'+err.message)}e.target.value=''}
 const id=new URLSearchParams(location.search).get('id')
