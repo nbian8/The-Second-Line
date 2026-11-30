@@ -23,11 +23,32 @@ const clock=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Hong_Kong',hour12:fa
 const pad=n=>String(n).padStart(2,'0')
 function elapsed(ms){let s=Math.max(0,Math.floor(ms/1000));return [Math.floor(s/3600),Math.floor(s/60)%60,s%60].map(pad).join(':')}
 function lastAt(arr,t){let lo=0,hi=arr.length;while(lo<hi){const mid=(lo+hi)>>>1;if(arr[mid].t<=t)lo=mid+1;else hi=mid}return lo-1}
-let data,views,events,screens,position=0,playing=false,wall=0,lastPaint='',lastLog='',loadID=0,animation=0,isSolo=false
+let reveals=[],data,views,events,screens,position=0,playing=false,wall=0,lastPaint='',lastLog='',loadID=0,animation=0,isSolo=false
 const role=()=>el('role').value
 const validPoint=p=>Array.isArray(p)&&p.length===2&&Number.isFinite(p[0])&&Math.abs(p[0])<=90&&Number.isFinite(p[1])&&Math.abs(p[1])<=180
 function note(text){el('status').textContent=text}
 function stop(){cancelAnimationFrame(animation);playing=false;el('play').textContent='播放'}
+// Reconstruct the drop-off beat from committed actions in older archives.
+function dropOffs(record,projected){
+ const result=[]
+ let contracted=false
+ for(const f of record.frames){
+  const lines=(f.events||[]).filter(e=>!e.screen).map(e=>e.text)
+  if(lines.includes('三人同車入關，守約庇護生效')||f.views?.driver?.task==='送男孩到福田口岸交付區')contracted=true
+  const drop=lines.some(line=>/^(?:男孩選擇「(?:離開出租車|確認下車|exit)」|男孩 · (?:離開出租車|確認下車))$/.test(line))
+  const betrayal=contracted&&lines.some(line=>['司機選擇「收下 50 元，承認載客」','司機選擇「bribe」','司機 · 收下 50 元，承認載客'].includes(line))
+  const delivered=lines.includes('男孩抵達交付區，停止追捕')&&(contracted||/守約送達/.test(f.views?.driver?.task||''))
+  if(!drop&&!betrayal&&!delivered)continue
+  contracted=false
+  const at=r=>projected[r][lastAt(projected[r],f.t)]?.v?.actors||[]
+  const admin=at('admin')
+  const boy=admin.find(a=>String(a.label).split(' · ').pop()==='男孩'&&validPoint(a.p))
+  const own=at('boy').find(a=>a.own&&validPoint(a.p))
+  const fixes=[boy,own].filter(Boolean).sort((a,b)=>(b.time||0)-(a.time||0))
+  if(fixes.length)result.push({t:f.t,p:fixes[0].p})
+ }
+ return result
+}
 function load(record){
  if(record?.format!=='second-line-replay-v1'||!Array.isArray(record.frames)||!Number.isFinite(record.archive?.start)||!Number.isFinite(record.archive?.end)||record.archive.end<record.archive.start)throw Error('回放檔格式或時間無效')
  const projected={},logged={},seen={}
@@ -43,13 +64,13 @@ function load(record){
   for(const e of frame.events||[])if(typeof e?.text==='string'&&Array.isArray(e.roles))for(const r of roles)if(e.roles.includes(r))logged[r].push({t:e.screen&&Number.isFinite(e.shownAt)?e.shownAt:frame.t,text:e.text})
  }
  for(const r of roles){seen[r].sort((a,b)=>a.t-b.t);logged[r].sort((a,b)=>a.t-b.t)}
- screens=seen;stop();isSolo=record.archive.mode==='solo'||(record.archive.players||[]).some(p=>typeof p==='string');views=projected;events=logged;data=record;position=record.archive.start;el('role').value='admin'
+ reveals=dropOffs(record,projected);screens=seen;stop();isSolo=record.archive.mode==='solo'||(record.archive.players||[]).some(p=>typeof p==='string');views=projected;events=logged;data=record;position=record.archive.start;el('role').value='admin'
  el('title').textContent=record.archive.title||'本局回放';el('seek').max=record.archive.end-record.archive.start
  for(const id of ['download','role','seek','play','locate','jump'])el(id).disabled=false
  switchRole();atlas?.overview();note('')
 }
 function optionsFor(v){return (Array.isArray(v?.actions)?v.actions:[]).map(a=>Array.isArray(a)?a[1]:a.title).filter(x=>typeof x==='string')}
-function showView(v){
+function showView(v,reveal){
  if(symbols){
   const {L}=atlas
   symbols.clearLayers()
@@ -66,6 +87,12 @@ function showView(v){
    const key=color+'|'+text
    entries.set(key,{color,text})
    L.circleMarker(a.p,{radius:a.own?8:6,weight:2,color:a.own?'#fff':color,fillColor:color,fillOpacity:stale?.35:.95,dashArray:stale?'3 2':null,interactive:false}).addTo(symbols)
+  }
+  if(reveal){
+   const observed=v?.actors?.find(a=>!a.own&&a.color==='#202020'&&validPoint(a.p)&&(isSolo||!Number.isFinite(a.time)||position-a.time<=20000))
+   // Draw last so the taxi marker cannot cover the black point at the same GPS fix.
+   L.circleMarker(observed?.p||reveal.p,{radius:6,weight:2,color:'#fff',fillColor:'#202020',fillOpacity:1,interactive:false}).addTo(symbols)
+   entries.set('#202020|可見定位',{color:'#202020',text:'可見定位'})
   }
   el('legend').replaceChildren(...Array.from(entries.values(),({color,text})=>{
    const span=document.createElement('span'),dot=document.createElement('i')
@@ -89,9 +116,11 @@ function draw(){
  const r=role(),idx=lastAt(views[r],position),v=views[r][idx]?.v
  const stale=(v?.actors||[]).map(a=>Number.isFinite(a.time)&&position-a.time>20000).join(',')
  const si=lastAt(screens[r],position),item=screens[r][si],screen=item?.screen
- const sig=r+':'+idx+':'+stale+':'+si
+ const beat=r==='guard'?reveals[lastAt(reveals,position)]:null
+ const reveal=beat&&position-beat.t<5000?beat:null
+ const sig=r+':'+idx+':'+stale+':'+si+':'+(reveal?.t??'')
  if(sig!==lastPaint){
-  showView(v);lastPaint=sig
+  showView(v,reveal);lastPaint=sig
   el('screen-label').textContent=screen?'當時顯示的畫面':'當時的提示'
   if(screen){
    el('task').textContent=screen.title;el('info').textContent=screen.body

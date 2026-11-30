@@ -8,5 +8,5 @@
 #legend:empty{display:none}#legend span{display:flex;align-items:center;gap:5px}#legend i{width:10px;height:10px;border-radius:50%}
 #locate{left:auto;right:10px;bottom:auto;top:10px}#layer{position:absolute;top:50px;right:10px}
 #desk.map-only{aspect-ratio:auto;width:100%;height:100dvh}.map-only .stage{container-type:size;display:grid;grid-template:1fr / 1fr;place-items:center;background:#dadbd5}
-.map-only .chart{width:min(100cqw,177.77778cqh);aspect-ratio:16/9}
+.map-only .chart{width:100%;height:100%}
 @media(max-width:560px){header{flex-wrap:wrap}.files{flex-wrap:wrap;gap:4px}.files button,.files .button{font-size:.83rem}}
