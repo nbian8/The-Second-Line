@@ -126,10 +126,14 @@ function draw(){
  const si=lastAt(screens[r],position),item=screens[r][si],screen=item?.screen
  const beat=r==='guard'?reveals[lastAt(reveals,position)]:null
  const reveal=beat&&(beat.persistent||position-beat.t<5000)?beat:null
- const sig=r+':'+idx+':'+stale+':'+si+':'+(reveal?.t??'')
+ const projectedEnding = v?.settlement && (isSolo || r === 'admin');
+ const soloVictory = isSolo && Number.isFinite(v?.victoryAt) &&
+  position - v.victoryAt < victoryDuration && position < data.archive.end;
+ const kind = screen?.ending || (projectedEnding ? (soloVictory ? 'victory' : 'settlement') : '');
+ const sig=r+':'+idx+':'+stale+':'+si+':'+(reveal?.t??'')+':'+kind
  if(sig!==lastPaint){
   showView(v,reveal);lastPaint=sig
-  const ending=el('replay-ending'),kind=screen?.ending||(r==='admin'&&v?.settlement?'settlement':'');
+  const ending=el('replay-ending');
   if (ending) {
    ending.hidden=!(kind==='victory'||kind==='settlement'&&v?.settlement);
    if(!ending.hidden){ending.dataset.ending=kind;renderEnding(ending,v?.settlement,kind)}
