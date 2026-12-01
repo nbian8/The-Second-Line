@@ -1,3 +1,4 @@
+import {createEnding} from './ending.mjs?v=1'
 'use strict';
 const api='https://second-line-live.stormylotus11.chatgpt.site/room';
 const $=id=>document.getElementById(id),names={boy:'男孩',worker:'工人',driver:'司機',guard:'聯防'};
@@ -166,7 +167,7 @@ function noticeOnce(v,tag,show){
 }
 function playerGuide(v){
  $('role-card').hidden=!v.identityCard
- if(!v.identityCard||v.paused)return
+ if(!v.identityCard||v.paused||v.settlement)return
  if(v.end){
   if(!(v.won&&v.role==='boy'))noticeOnce(v,'end-'+v.end+'-'+(v.catchCount||0),()=>details('本局結束',v.task+(v.role==='driver'&&v.result?'　你的個人結果：'+v.result:'')))
   return
@@ -239,7 +240,26 @@ function staffPanel(v){
  if(chosenPlayer){const m=v.roster.find(x=>x.id===chosenPlayer);if(m)$('detail').textContent=describe(m)}
  if(reviewMode&&!v.review)$('decision').close()
 }
-let victorySession='',presentedOffer=''
+const ending = createEnding();
+let presentedEnding='',presentedOffer=''
+function endingControls(v){
+ const back=['返回地圖',()=>ending.close()];
+ if(v.role!=='admin')return [back];
+ return [back,['儲存本局回放',()=>{ending.close();confirmClose(true)}],
+  ['關閉房間',()=>{ending.close();confirmClose()}]];
+}
+function showResult(v,celebrate=false){
+ for(const dlg of document.querySelectorAll('dialog[open]'))dlg.close();
+ ending.show(v.settlement,endingControls(v),celebrate);
+}
+function presentResult(v){
+ if(!v.end){if(presentedEnding)ending.close();presentedEnding='';return}
+ if(!v.settlement||document.hidden||terminal)return;
+ const key=JSON.stringify([session.code,v.started,v.end,v.catchCount]);
+ if(presentedEnding===key)return;
+ presentedEnding=key;
+ showResult(v,v.role==='boy'&&v.won);
+}
 function driverNotice(v){
  const bribe=v.role==='driver'&&v.actions.some(([id])=>id==='bribe')
  const priority=!!names[v.role]&&v.actions.some(([id])=>['bribe','take','yes','board','ride','pay','gift','charge','cover'].includes(id))
@@ -271,7 +291,11 @@ function receive(v){
  $('lobby-tools').hidden=v.role!=='admin'||!!v.started;
  $('lobby-help').textContent=v.role==='admin'&&!v.started?(v.roster.length?'確認在場玩家的角色後開局。':'將邀請連結傳給四位玩家。'):'';
  drawActions(v);staffPanel(v);mapUpdate();clock();driverNotice(v);playerGuide(v);scheduleShown();
- if(v.won&&v.role==='boy'&&victorySession!==session.code+v.started){victorySession=session.code+v.started;window.showZoneVictory()}$('observe').hidden=v.role!=='admin';
+ if(v.settlement&&!$('view-ending')){
+  const button=document.createElement('button');button.id='view-ending';button.type='button';button.textContent='查看結算';
+  button.onclick=()=>showResult(view);$('actions').append(button);
+ }
+ presentResult(v);$('observe').hidden=v.role!=='admin';
  if(names[v.role]&&!v.end&&watch===null)locate();if((v.end||!names[v.role])&&watch!==null){navigator.geolocation.clearWatch(watch);watch=null}
 }
 function format(ms){let s=Math.max(0,Math.ceil(ms/1000));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
@@ -342,9 +366,9 @@ function captureScreen(){
  const visible=node=>node&&node.getClientRects().length
  const title=(dlg?.querySelector('h1,h2')?.innerText||$('goal').innerText||'遊戲地圖').trim()
  const root=dlg||$('game')
- const body=dlg?[...dlg.querySelectorAll('p,details[open],label')].filter(visible).map(n=>n.innerText):['identity','meta','response','status','notice'].map($).filter(visible).map(n=>n.innerText)
+ const body=dlg?[...dlg.querySelectorAll('p,details[open],label,dt,dd')].filter(visible).map(n=>n.innerText):['identity','meta','response','status','notice'].map($).filter(visible).map(n=>n.innerText)
  const buttons=[...root.querySelectorAll('button,summary')].filter(visible).map(n=>n.innerText.trim()||n.getAttribute('aria-label')).filter(Boolean)
- const screen={title,body:body.filter(Boolean).join('\n').slice(0,8000),buttons,clock:dlg?'':$('clock').innerText,running:!dlg&&!!view.started&&!view.paused&&!view.end}
+ const screen={title,ending:dlg?.dataset.ending,body:body.filter(Boolean).join('\n').slice(0,8000),buttons,clock:dlg?'':$('clock').innerText,running:!dlg&&!!view.started&&!view.paused&&!view.end}
  const signature=JSON.stringify([title,screen.body.replace(/(庇護中 )\d+:\d+/g,'$1計時').replace(/上次定位 \d+ 秒前/g,'上次定位逾時'),buttons,screen.running,screen.running?'':screen.clock])
  enqueueScreen(screen,signature)
  flushScreens()
@@ -421,11 +445,11 @@ function recordDialog(title,body){
  $('record-list').replaceChildren();$('record-actions').replaceChildren();$('record-status').textContent='';
  if(!dlg.open)dlg.showModal();
 }
-function confirmClose(){
+function confirmClose(saveIntent=false){
  if(shutting||stopped)return;
  $('settings').close();
- recordDialog('要關閉房間嗎？','關閉後，全員結束本局，定位與房間同步會停止。接下來可選擇是否儲存回放。');
- $('record-actions').append(recordButton('繼續遊戲',()=>$('record-dialog').close()),recordButton('關閉房間',async()=>{
+ recordDialog(saveIntent?'要關閉房間並處理回放嗎？':'要關閉房間嗎？','關閉後，全員結束本局，定位與房間同步會停止。接下來可選擇是否儲存回放。');
+ $('record-actions').append(recordButton(view?.end?'返回結算':'繼續遊戲',()=>{if(view?.settlement)showResult(view);else $('record-dialog').close()}),recordButton('關閉房間',async()=>{
   shutting=true;$('record-status').textContent='正在關閉房間…';
   try{const response=await call({op:'close'});if(!response.closed)throw Error('未能關閉房間，請重試。');await endRoom(response)}
   finally{shutting=false}
@@ -439,6 +463,10 @@ async function endRoom(response){
  if(response.role==='admin'&&response.archive){
   const mod=await recordModule;mod.rememberArchive(response.archive);
   showArchive(response.archive,true);
+ }else if(response.settlement){
+  view={...view,role:response.role,end:response.settlement.outcome};
+  ending.show(response.settlement,[['返回入口',returnHome]],response.role==='boy'&&response.settlement.outcome==='男孩成功抵港'&&!presentedEnding);
+  queueScreen();
  }else{
   recordDialog(response.expired?'房間已過期':'管理員已關閉房間','本局的定位及同步已停止。');
   $('record-actions').append(recordButton('返回入口',returnHome,true));

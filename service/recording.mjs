@@ -11,7 +11,7 @@ export function roomArchive(s,code,t){
   players:s.members.filter(m=>roles.includes(m.role)).map(({role,name})=>({role,name}))}
 }
 export function closed(s,m){
- return {closed:true,role:m.role,...(m.role==='admin'?{archive:s.archive}:{})}
+ return {closed:true,role:m.role,settlement:s.finalSettlements?.[m.role],...(m.role==='admin'?{archive:s.archive}:{})}
 }
 
 export function connectionEvents(s,m,t,events){
@@ -29,17 +29,19 @@ function getView(v){
  const {actors,targets,task}=v,actions=v.actions.slice()
  if(v.role==='admin'&&v.review&&!v.end)actions.push(['reviewDetails','現場抓捕復核'])
  const info=[v.money==null?'':v.money+' 元',v.injured?'男孩受傷':'',v.covering?'庇護中':'',v.result||''].filter(Boolean)
- return {actors,targets,task,actions,info}
+ return {actors,targets,task,actions,info,...(v.settlement?{settlement:v.settlement}:{})}
 }
-export function makeFrame(s,t,events,responseMember,responseView){
+export function makeFrame(s,t,events,responseMember,responseView,projectEnding=false,finalSettlements){
  const views={},prior=s.recordViews||{}
  for(const role of shared){
   const m=s.members.find(m=>m.role===role)
   let v
   if(role==='admin')v=getView(snapshot(s,m,t))
+  else if(m&&projectEnding)v=getView(snapshot(s,m,t))
   else if(role===responseMember?.role&&responseView)v=getView(responseView)
   else if(prior[role])continue
   else v={actors:[],targets:[],actions:[],task:m?'等待玩家首次同步':'本局角色空缺'}
+  if(finalSettlements?.[role])v.settlement=finalSettlements[role]
   const encoded=JSON.stringify(v)
   if(encoded!==prior[role]){views[role]=v;prior[role]=encoded}
  }
@@ -92,6 +94,7 @@ export function screenEvents(s,m,b,t){
   const x=item.screen
   if(!x||typeof x.title!=='string'||typeof x.body!=='string'||x.body.length>8000||!Array.isArray(x.buttons)||x.buttons.length>60)throw Error('畫面內容無效')
   const screen={title:x.title.slice(0,160),body:x.body,buttons:x.buttons.map(v=>String(v).slice(0,200)),clock:String(x.clock||'').slice(0,32),running:!!x.running}
+  if(['victory','settlement'].includes(x.ending))screen.ending=x.ending
   const shownAt=Math.max(s.created||s.archive?.start||0,Math.min(t,item.at))
   events.push({...event(names[m.role]+' · 畫面已顯示：'+screen.title,m.role),screen,screenRole:m.role,shownAt})
   m.screenReceipts.push(item.id)

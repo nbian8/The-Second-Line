@@ -1,3 +1,4 @@
+import {settlement} from './settlement.mjs'
 import {newRoom,command,snapshot,tick} from './room.mjs'
 import {day,indefinitely,shared,event,roomArchive,closed,makeFrame,connectionEvents,issuePrompt,acknowledge,appendRules,chosenEvent,screenEvents} from './recording.mjs'
 
@@ -116,14 +117,25 @@ export default {async fetch(req,env){
    if(s.started)connectionEvents(s,m,t,events)
    appendRules(s,priorLog,events)
    let result=snapshot(s,m,t),expires=row.expires
+   if(!s.end&&s.started&&m.role==='guard'&&s.game.recap?.reviews!=null&&s.game.recap.guardFirstFix==null&&['state','action','fix'].includes(b.op)&&
+      result.actors.some(a=>!a.own&&a.color==='#202020'&&t-a.time<=20000)){
+    s.game.recap.guardFirstFix=s.game.sec
+   }
    if(s.started&&!s.recordingStarted){s.recordingStarted=true;events.unshift({text:'遊戲開始',roles:shared})}
    if(b.op==='close')events.push({text:'管理員關閉房間',roles:shared})
+   const endingNow=s.end&&!s.endingRecorded;
+   if(s.end||s.endingRecorded)s.endingRecorded=Boolean(s.end);
+   if(endingNow)events.push({text:'本局結算 · '+settlement(s.game,'admin').outcome,roles:['admin']})
+   const archive=b.op==='close'?roomArchive(s,b.code,t):null;
+   const finalSettlements=archive&&s.started?Object.fromEntries(s.members.map(player=>[
+    player.role,settlement(s.game,player.role,s.members.map(seat=>seat.role),archive.title)
+   ])):null;
    const sendingView=b.op!=='close'&&b.op!=='shown'
    if(sendingView)issuePrompt(m,result,events)
-   const frame=s.started||s.members.some(player=>['boy','worker','driver','guard'].includes(player.role))||b.op==='close'?makeFrame(s,t,events,delegated||(sendingView?m:null),delegated?snapshot(s,delegated,t):sendingView?result:null):null
-   if(b.op==='close'){
-    const archive=roomArchive(s,b.code,t);expires=archive.expires
-    s={archive,members:s.members.map(({key,role,screenReceipts})=>({key,role,screenReceipts}))};result=closed(s,m)
+   const frame=s.started||s.members.some(player=>['boy','worker','driver','guard'].includes(player.role))||archive?makeFrame(s,t,events,delegated||(sendingView?m:null),delegated?snapshot(s,delegated,t):sendingView?result:null,endingNow||!!archive,finalSettlements):null
+   if(archive){
+    expires=archive.expires
+    s={archive,finalSettlements,members:s.members.map(({key,role,screenReceipts})=>({key,role,screenReceipts}))};result=closed(s,m)
    }else if(b.op==='shown')result={ack:true}
    else{
     if(m.role==='admin')result.invite=s.invite

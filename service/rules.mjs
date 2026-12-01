@@ -13,7 +13,7 @@ export function crossed(a,b,target){
  const t=n/(n-m),mid=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]
  return dist(mid,target)<=45
 }
-export function fresh(){return {phase:'setup',taxiVersion:2,ready:false,autoCatch:true,pos:structuredClone(starts),sec:0,log:[],cash:{boy:30,worker:70,driver:0,guard:80},met:[],inside:{driver:true,guard:true},route:'',job:'',pin:null,reunited:false,injured:false,cover:1200,on:false,cargo:0,board:[],passengers:[],requested:false,accepted:false,bribe:false,answered:false,result:'',port:false,end:'',review:false,checks:0,seized:[],fees:0,rides:0,bribes:0,shieldUsed:0,boarding:[],payment:'worker',free:false,flashAt:42,flashEnd:47,seed:7213}}
+export function fresh(){return {phase:'setup',taxiVersion:2,recap:{reviews:0},ready:false,autoCatch:true,pos:structuredClone(starts),sec:0,log:[],cash:{boy:30,worker:70,driver:0,guard:80},met:[],inside:{driver:true,guard:true},route:'',job:'',pin:null,reunited:false,injured:false,cover:1200,on:false,cargo:0,board:[],passengers:[],requested:false,accepted:false,bribe:false,answered:false,result:'',port:false,end:'',review:false,checks:0,seized:[],fees:0,rides:0,bribes:0,shieldUsed:0,boarding:[],payment:'worker',free:false,flashAt:42,flashEnd:47,seed:7213}}
 function log(s,m){s.log.unshift([s.sec,m]);s.log.length=Math.min(s.log.length,160)}
 function end(s,message){s.end=message;s.phase='ended';s.on=false;if(s.job==='taxi'&&!s.result)s.result='訂單失敗';log(s,message)}
 function earn(s,n){s.cash.driver+=n;if(s.cash.driver>=100&&!s.result){s.result='收入達標';log(s,'司機收入累計 100 元，個人目標完成')}}
@@ -32,6 +32,7 @@ function togetherOnFoot(s){return dist(s.pos.boy,s.pos.worker)<=45}
 function canReceiveCover(s){return !s.passengers.includes('boy')||s.bribes>0}
 function leaveTaxi(s,r){
  s.passengers=s.passengers.filter(k=>k!==r)
+ if(r==='worker')(s.recap??={}).workerExit=true
  if(r==='boy'){
    if(!s.result)s.result='中途終止'
    s.bribe=false;s.answered=true
@@ -166,7 +167,10 @@ export function options(s,manual=false){
  for(const r of ['worker','driver'])if(s.inside[r]&&(manual||visible(s,'guard',r))&&nearby('guard',s.pos[r]))add('guard','inspect'+r,'查驗附近'+(r==='worker'&&!s.passed?'綠':'紅')+'點',()=>{
  s.checks++;let msg='查驗未發現男孩';if(r==='driver'&&s.job==='cargo'&&!s.result&&!s.seized.includes(s.cargo)){s.seized.push(s.cargo);msg+='，查獲貨物'}if(near(s,'guard',s.pos.boy)&&s.inside.boy)msg='現場發現男孩，可確認抓獲';s.inspectResult=msg;log(s,msg)})
  if(!s.review){add('guard','caught','現場確認抓獲',()=>{if(s.inside.boy)end(s,'男孩被抓獲');else log(s,'男孩尚未進入可追捕區域，本次抓獲無效')})
- add('guard','review','提交抓捕復核',()=>s.review=true)}else{add('admin','approve','確認抓獲',()=>{s.review=false;if(s.inside.boy)end(s,'復核通過，男孩被抓獲')});add('admin','dismiss','駁回復核',()=>s.review=false)}
+ add('guard','review','提交抓捕復核',()=>{
+  s.review=true
+  if(Number.isFinite(s.recap?.reviews))s.recap.reviews++
+ })}else{add('admin','approve','確認抓獲',()=>{s.review=false;if(s.inside.boy)end(s,'復核通過，男孩被抓獲')});add('admin','dismiss','駁回復核',()=>s.review=false)}
  }
  return out
 }

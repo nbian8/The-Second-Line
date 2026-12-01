@@ -1,3 +1,4 @@
+import {settlement} from './settlement.mjs'
 import {fresh as createGame,names,roles,pts,labels,cargo,starts,act,options,move,setPin,tick as advance,visible} from './rules.mjs'
 const titles={...names,driver:'出租車司機',guard:'聯防隊員',admin:'管理員',observer:'觀察席',waiting:'等待分配'}
 const palette={boy:'#202020',worker:'#197847',driver:'#ae3532',guard:'#244877'}
@@ -94,7 +95,7 @@ function command(s,m,a,b,t){
 }
 function snapshot(s,m,t){
  const g=state(s,t),r=m.role,staff=['admin','observer'].includes(r)
- const paused=s.pausedAt!=null
+ const paused=!s.end&&s.pausedAt!=null
  const actions=(paused?[]:options(g)).filter(o=>o.r===r&&o.ok&&!['begin','ready','approve','dismiss'].includes(o.id))
  if(r==='admin'&&s.started&&!s.end)actions.unshift({id:paused?'resume':'pause',title:paused?'繼續遊戲':'暫停遊戲'})
  if(r==='admin'&&s.started&&!s.end&&!g.port&&!g.answered&&!g.result&&!g.bribe)actions.push({id:'offerBribe',title:'向司機發出賄賂選擇'})
@@ -159,6 +160,6 @@ function snapshot(s,m,t){
   const ordinary=new Set((paused?[]:options(g)).filter(o=>o.r===role&&o.ok).map(o=>o.id))
   return {role,task:stage(role),money:g.cash[role],choices:options(g,true).filter(o=>o.r===role&&o.ok).map(o=>[o.id,o.title,ordinary.has(o.id)])}
  }):undefined
- return {catchCount:s.end==='五米內抓獲男孩'?g.catchCount:undefined,identityCard:identityCards[r],atPort:r==='boy'&&g.port,director,paused,remainingMs:s.started?Math.max(0,7200000-elapsedMs(s,t)):7200000,evidence:r==='admin'&&g.review?s.evidence:null,role:r,title:titles[r],started:s.started,end:!staff&&s.end==='五米內抓獲男孩'?'男孩被抓獲':s.end,won:g.port&&['男孩成功抵港','抵港'].includes(s.end),now:t,actors,targets,task:stage(r),actions:actions.map(o=>[o.id,o.title]),money:g.cash[r],injured:['boy','worker'].includes(r)&&g.injured,shield:['boy','worker'].includes(r)&&g.inside.boy?g.cover*1000:null,covering:g.on&&['boy','worker'].includes(r),result:r==='driver'||staff?g.result:null,feedback:r==='guard'?g.inspectResult:m.feedback,review:staff&&!paused&&g.review,roster:staff?s.members.filter(x=>roles.includes(x.role)||x.role==='waiting').map(x=>({id:x.id,name:x.name,role:x.role,status:stage(x.role),last:x.fix?.time,acc:x.fix?.acc})):undefined,log:staff?[...g.log.map(([sec,line])=>({line,t:s.started+sec*1000})),...s.log]:undefined}
+ return {settlement:s.end?settlement(g,r,s.members.map(player=>player.role)):undefined,catchCount:s.end==='五米內抓獲男孩'?g.catchCount:undefined,identityCard:identityCards[r],atPort:r==='boy'&&g.port,director,paused,remainingMs:s.started?Math.max(0,7200000-elapsedMs(s,t)):7200000,evidence:r==='admin'&&g.review?s.evidence:null,role:r,title:titles[r],started:s.started,end:!staff&&s.end==='五米內抓獲男孩'?'男孩被抓獲':s.end,won:g.port&&['男孩成功抵港','抵港'].includes(s.end),now:t,actors,targets,task:stage(r),actions:actions.map(o=>[o.id,o.title]),money:g.cash[r],injured:['boy','worker'].includes(r)&&g.injured,shield:['boy','worker'].includes(r)&&g.inside.boy?g.cover*1000:null,covering:g.on&&['boy','worker'].includes(r),result:r==='driver'||staff?g.result:null,feedback:r==='guard'?g.inspectResult:m.feedback,review:staff&&!paused&&g.review,roster:staff?s.members.filter(x=>roles.includes(x.role)||x.role==='waiting').map(x=>({id:x.id,name:x.name,role:x.role,status:stage(x.role),last:x.fix?.time,acc:x.fix?.acc})):undefined,log:staff?[...g.log.map(([sec,line])=>({line,t:s.started+sec*1000})),...s.log]:undefined}
 }
 export {command,snapshot,tick,roles}

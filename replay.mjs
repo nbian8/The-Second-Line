@@ -1,3 +1,4 @@
+import {renderEnding,victoryDuration} from './ending.mjs?v=1'
 const el=id=>document.getElementById(id)
 const roles=['admin','boy','worker','driver','guard']
 let atlas,symbols,modern=false
@@ -128,6 +129,11 @@ function draw(){
  const sig=r+':'+idx+':'+stale+':'+si+':'+(reveal?.t??'')
  if(sig!==lastPaint){
   showView(v,reveal);lastPaint=sig
+  const ending=el('replay-ending'),kind=screen?.ending||(r==='admin'&&v?.settlement?'settlement':'');
+  if (ending) {
+   ending.hidden=!(kind==='victory'||kind==='settlement'&&v?.settlement);
+   if(!ending.hidden){ending.dataset.ending=kind;renderEnding(ending,v?.settlement,kind)}
+  }
   el('screen-label').textContent=screen?'當時顯示的畫面':'當時的提示'
   if(screen){
    el('task').textContent=screen.title;el('info').textContent=screen.body
