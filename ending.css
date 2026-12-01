@@ -1,51 +1,64 @@
 .ending-dialog, .ending-replay {
-  --ending-paper: #f6f1e7;
-  --ending-ink: #24251f;
-  --ending-edge: #cac2b1;
-  background: var(--ending-paper);
+  --ending-paper: var(--ui-paper, #f7f7f7);
+  --ending-surface: var(--ui-surface, #fff);
+  --ending-ink: var(--ui-ink, #202020);
+  --ending-edge: var(--ui-edge, #c7c7c7);
+  --ending-muted: var(--ui-muted, #585858);
   color: var(--ending-ink);
-  font: 16px/1.55 system-ui, sans-serif;
+  font: 16px/1.45 system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
 }
 .ending-dialog {
-  width: min(680px, calc(100% - 24px));
+  box-sizing: border-box;
+  width: min(440px, calc(100% - 24px));
   max-width: none;
   max-height: calc(100% - 24px);
+  padding: clamp(18px, 5vw, 24px);
+  background: var(--ending-surface);
   border: 1px solid var(--ending-edge);
-  border-radius: 12px;
-  padding: clamp(20px, 5vw, 42px);
+  border-radius: 16px;
+  box-shadow: var(--ui-shadow, 0 3px 14px rgb(0 0 0 / 9%));
   overflow: auto;
 }
-.ending-dialog::backdrop { background: rgba(32, 32, 26, .72); }
+.ending-dialog:has(.ending-seats) { width: min(680px, calc(100% - 24px)); }
+.ending-dialog::backdrop { background: rgb(0 0 0 / 40%); }
 .ending-dialog h2, .ending-replay h2 {
-  font: 700 clamp(28px, 6vw, 44px)/1.18 "Noto Serif CJK TC", "Songti TC", serif;
   color: inherit;
-  margin: 10px 0 24px;
+  font-family: inherit;
+  font-size: clamp(22px, 5vw, 28px);
+  font-weight: 650;
+  line-height: 1.3;
+  margin: 6px 0 16px;
 }
-.ending-outcome { font-size: 13px; letter-spacing: .06em; }
-.ending-role { display: flex; align-items: center; gap: 8px; font-size: 14px; margin: 20px 0 4px; }
+.ending-outcome { margin: 0 0 12px; color: var(--ending-muted); font-size: 14px; }
+.ending-role { display: flex; align-items: center; gap: 8px; font-size: 14px; margin: 12px 0 4px; }
 .ending-role::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--ending-role, #252525); }
 .ending-role[data-role="worker"] { --ending-role: #197847; }
 .ending-role[data-role="driver"] { --ending-role: #ae3532; }
 .ending-role[data-role="guard"] { --ending-role: #244877; }
 .ending-stats { margin: 0; border-top: 1px solid var(--ending-edge); }
 .ending-stats div { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--ending-edge); }
-.ending-stats dt { color: #595347; }
+.ending-stats dt { color: var(--ending-muted); }
 .ending-stats dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
-.ending-closing { margin: 22px 0 0; font: 500 18px/1.6 "Noto Serif CJK TC", "Songti TC", serif; }
-.ending-seats { display: grid; gap: 18px; margin-top: 18px; }
-.ending-seat { padding: 0 14px 14px; background: #fffaf0; border: 1px solid var(--ending-edge); }
-.ending-seat h3 { margin: 5px 0 12px; }
+.ending-closing { margin: 16px 0 0; }
+.ending-seats { display: grid; gap: 12px; margin-top: 16px; }
+.ending-seat { padding: 0 12px 12px; background: var(--ending-paper); border: 1px solid var(--ending-edge); border-radius: 12px; }
+.ending-seat h3 { margin: 5px 0 10px; font-size: 17px; }
 .ending-seat .ending-closing { font-size: 15px; }
-.ending-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 24px; }
+.ending-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
 .ending-dialog .ending-actions button {
   width: auto;
-  min-height: 44px;
+  min-height: 46px;
   margin: 0;
-  padding: 8px 14px;
+  padding: 9px 14px;
+  background: var(--ending-surface);
   color: var(--ending-ink);
-  background: #fffcf3;
-  border: 1px solid #827b6b;
-  border-radius: 5px;
+  border: 1px solid var(--ending-edge);
+  border-radius: 10px;
+  font: inherit;
+  font-weight: 600;
+}
+.ending-dialog[data-ending="victory"], .ending-replay[data-ending="victory"] {
+  background: var(--ending-paper);
 }
 .ending-dialog[data-ending="victory"] {
   position: fixed;
@@ -82,7 +95,7 @@
 .ending-dialog[data-ending="victory"] .ending-actions { position: absolute; z-index: 2; bottom: max(22px, env(safe-area-inset-bottom)); right: max(22px, env(safe-area-inset-right)); margin: 0; }
 @keyframes ending-rise { from { transform: translateY(18%); opacity: 0; } }
 @keyframes ending-title { from { opacity: 0; transform: translateY(8px); } }
-.ending-replay { position: absolute; inset: 0; z-index: 1100; padding: clamp(18px, 5vw, 38px); overflow: auto; }
+.ending-replay { position: absolute; inset: 0; z-index: 1100; background: var(--ending-surface); padding: clamp(18px, 5vw, 38px); overflow: auto; }
 .ending-replay .ending-sheet { width: min(100%, 680px); margin: auto; }
 .ending-replay[hidden] { display: none; }
 @media (min-width: 600px) { .ending-seats { grid-template-columns: repeat(2,minmax(0, 1fr)); } }

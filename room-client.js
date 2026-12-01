@@ -1,4 +1,4 @@
-import {createEnding} from './ending.mjs?v=1'
+import {createEnding} from './ending.mjs?v=2'
 'use strict';
 const api='https://second-line-live.stormylotus11.chatgpt.site/room';
 const $=id=>document.getElementById(id),names={boy:'男孩',worker:'工人',driver:'司機',guard:'聯防'};

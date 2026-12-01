@@ -1,4 +1,4 @@
-import {renderEnding,victoryDuration} from './ending.mjs?v=1'
+import {renderEnding,victoryDuration} from './ending.mjs?v=2'
 const el=id=>document.getElementById(id)
 const roles=['admin','boy','worker','driver','guard']
 let atlas,symbols,modern=false
@@ -140,7 +140,9 @@ function draw(){
   }
   el('screen-label').textContent=screen?'當時顯示的畫面':'當時的提示'
   if(screen){
-   el('task').textContent=screen.title;el('info').textContent=screen.body
+   el('task').textContent=screen.title;el('info').textContent=r==='boy'&&screen.ending==='settlement'
+    ?screen.body.replace(/^抵港用時[^\S\n]*\n[^\S\n]*\d+:\d{2}:\d{2}[^\S\n]*(?:\n|$)/gm,'')
+    :screen.body
    el('options').replaceChildren(...(screen.buttons||[]).map(label=>{const li=document.createElement('li');li.textContent=label;return li}))
   }else if(r!=='admin'&&screens[r].length){el('task').textContent='尚未收到玩家畫面記錄';el('info').textContent='';el('options').replaceChildren()}
  }

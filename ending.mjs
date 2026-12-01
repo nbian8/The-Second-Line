@@ -49,9 +49,10 @@ function roleLabel(result) {
 }
 
 function appendStats(section, result) {
-  if (result.stats?.length) {
+  const rows = result.stats?.filter(([label]) => result.role !== 'boy' || label !== '抵港用時');
+  if (rows?.length) {
     const stats = entry('dl','','ending-stats');
-    for (const [label, value] of result.stats) {
+    for (const [label, value] of rows) {
       const row = entry('div', '');
       row.append(entry('dt',label),entry('dd',value));
       stats.append(row);

@@ -36,7 +36,6 @@ function playerResult(game, role, outcome, end) {
       ({taxi:'出租車', pair:'與老鄉結伴翻網', split:'獨自翻網'})[game.route];
     if (entry) stats.push(['入關方式', entry]);
     if (game.inside?.boy && ['pair','split'].includes(game.route)) stats.push(['翻網結果',game.injured ? '受傷' : '未受傷']);
-    if (arrived && Number.isFinite(game.sec)) stats.push(['抵港用時',format(game.sec)]);
     money('剩餘金額',game.cash?.boy);
   }
 
