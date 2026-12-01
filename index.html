@@ -1,16 +1,20 @@
-<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f7f7f7"><title>二線關 · SPECIAL ZONE</title><link rel="stylesheet" href="./room.css?v=6"><script defer src="./victory.js"></script><script defer src="./room-client.js?v=14"></script><link rel="stylesheet" href="./controls.css?v=4"></head>
+<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f7f7f7"><title>二線關 · SPECIAL ZONE</title><link rel="stylesheet" href="./room.css?v=7"><script defer src="./victory.js"></script><script defer src="./room-client.js?v=15"></script><link rel="stylesheet" href="./controls.css?v=4"></head>
 <body><main id="entry">
 <header class="masthead"><b lang="en">SPECIAL ZONE</b><span>四人實地遊戲</span></header>
 <section class="entry-layout">
 <div class="entry-intro"><p class="subtitle">1994 · 深圳經濟特區</p><h1>二線關</h1>
 <p class="intro-text">進入深圳經濟特區，要經過一道稱為「二線關」的邊界。有人有證，有人沒有。有人靠這條邊界生活。你會成為其中一人。</p>
-<details id="map-preview"><summary>查看遊戲區域</summary><iframe title="遊戲區域預覽" data-src="./geo.html?embed=1"></iframe></details></div>
+<details id="map-preview"><summary>查看遊戲區域</summary>
+<div id="preview-surface">
+  <div id="preview-toolbar"><button id="preview-fullscreen" type="button" aria-controls="preview-map" aria-pressed="false">全螢幕預覽</button></div>
+  <iframe id="preview-map" title="遊戲區域預覽" data-src="./geo.html?embed=1"></iframe>
+</div></details></div>
 <section class="join-panel" aria-labelledby="entry-title"><h2 id="entry-title">加入遊戲</h2>
 <p id="join-help">輸入管理員提供的房間號。進房後，等候分配角色。</p>
-<form id="join"><label id="codeField">房間號<input name="code" maxlength="8" pattern="[A-Fa-f0-9]{8}" placeholder="8 位房間號" title="請輸入 8 位房間號（0–9 或 A–F）" required autocapitalize="characters" spellcheck="false"></label>
+<p id="connection-help">多人房間由 ChatGPT Sites 提供連線服務。若無法建立或加入房間，請先連接 VPN（可試用新加坡節點），再重試。</p>
+<form id="join" aria-describedby="connection-help"><label id="codeField">房間號<input name="code" maxlength="8" pattern="[A-Fa-f0-9]{8}" placeholder="8 位房間號" title="請輸入 8 位房間號（0–9 或 A–F）" required autocapitalize="characters" spellcheck="false"></label>
 <p id="invited" hidden></p><label>暱稱<input name="name" maxlength="18" required autocomplete="nickname" placeholder="遊戲中顯示的名字"></label>
 <button class="primary">加入房間</button><small id="join-error" role="status"></small></form>
-<p>多人房間由 ChatGPT Sites 提供連線服務。若無法建立或加入房間，請先連接 VPN（可試用新加坡節點），再重試。</p>
 <p class="muted">請允許精確定位，遊玩時保持頁面開啟。管理員及受邀觀察席可查看全員位置。本局會記錄位置、提示與選擇，雲端回放僅供管理員存取。</p>
 <div class="entry-tools"><button id="create">管理員建立房間</button><form style="margin:0" action="https://second-line-solo-rehearsal.stormylotus11.chatgpt.site/" method="get"><button type="submit">單人模式</button></form><button id="archives">我的回放</button></div></section></section></main>
 <main id="game" hidden><header><div><div class="time-row"><strong id="clock">等待開局</strong><span id="time-label" hidden>剩餘時間</span></div><small id="identity"></small></div><div><button id="refresh" aria-label="刷新位置與進度" title="刷新位置與進度"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5 M19.5 11a7.5 7.5 0 1 0-1.6 6.2"/></svg></button><button id="menu">房間</button></div></header><iframe id="atlas" title="遊戲地圖" allow="geolocation"></iframe><section id="card"><div id="meta"></div><button id="fold" aria-expanded="true" aria-controls="sheet"><span id="goal"></span><span aria-hidden="true" id="chevron">⌄</span></button><div id="sheet"><div id="actions"></div><div id="lobby-tools" hidden><p id="lobby-help"></p><button id="lobby-invite">邀請玩家</button></div><section id="staff"></section><p id="response" role="status"></p></div><small id="status" role="status"></small></section></main>

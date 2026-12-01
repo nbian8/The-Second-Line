@@ -13,8 +13,37 @@ let shownRequest=null, displayed=null, recordBusy=false;
 let chosenPlayer=null,lastInjury=false,actionSignature='',reviewMode=false;
 let gps='等待定位',sync='',received=0,lastStamp=-1,polling=false,pending=false,noticeTimer,rosterKey='',actionKey='';
 const join=$('join'),inviteCode=(params.get('room')||'').trim().toUpperCase();
-const preview=$('map-preview');
-preview.addEventListener('toggle',()=>{const frame=preview.querySelector('iframe');if(preview.open&&!frame.hasAttribute('src'))frame.src=frame.dataset.src});
+const preview = $('map-preview');
+const previewMap = $('preview-map');
+const previewSurface = $('preview-surface');
+const previewButton = $('preview-fullscreen');
+function showPreviewFullscreen(expanded) {
+  previewSurface.classList.toggle('is-fullscreen', expanded);
+  previewButton.textContent = expanded ? '退出全螢幕' : '全螢幕預覽';
+  previewButton.setAttribute('aria-pressed', String(expanded));
+  if (!expanded && document.fullscreenElement === previewSurface) {
+    document.exitFullscreen().catch(() => {});
+  }
+}
+preview.addEventListener('toggle', () => {
+  if (preview.open && !previewMap.hasAttribute('src')) previewMap.src = previewMap.dataset.src;
+  if (!preview.open) showPreviewFullscreen(false);
+});
+previewButton.addEventListener('click', () => {
+  const expanded = !previewSurface.classList.contains('is-fullscreen');
+  showPreviewFullscreen(expanded);
+  if (expanded && document.fullscreenEnabled && previewSurface.requestFullscreen) {
+    previewSurface.requestFullscreen().then(() => {
+      if (!previewSurface.classList.contains('is-fullscreen')) return document.exitFullscreen();
+    }).catch(() => {});
+  }
+});
+document.addEventListener('fullscreenchange', () => {
+  if (!document.fullscreenElement) showPreviewFullscreen(false);
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !document.fullscreenElement) showPreviewFullscreen(false);
+});
 join.elements.code.value=inviteCode;
 join.elements.code.addEventListener('input',()=>{join.elements.code.value=join.elements.code.value.toUpperCase().trim()});
 if(/^[A-F0-9]{8}$/.test(inviteCode)){
@@ -58,7 +87,7 @@ async function call(body,identity=session){
  const data=await res.json();if(!res.ok)throw Object.assign(Error(data.error||'連接失敗'),{status:res.status});return data;
 }
 function enter(s,fromLogin=true){session=s;startScreenJournal(s,fromLogin);localStorage.setItem(storeKey,JSON.stringify(s));$('entry').hidden=true;$('game').hidden=false;
- $('entry').querySelector('iframe').removeAttribute('src');$('atlas').src='./geo.html?embed=1&field=1&live=1&v=5';$('identity').textContent='房間 '+s.code;$('goal').textContent='正在恢復房間…';refresh()}
+ preview.open=false;showPreviewFullscreen(false);previewMap.removeAttribute('src');$('atlas').src='./geo.html?embed=1&field=1&live=1&v=5';$('identity').textContent='房間 '+s.code;$('goal').textContent='正在恢復房間…';refresh()}
 async function login(create){
  if(pending)return;pending=true;$('join-error').textContent='正在連接房間…';
  try{const code=join.elements.code.value.trim().toUpperCase(),saved=stored('second-line-key-'+code);
