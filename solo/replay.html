@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#f7f7f7">
 <title>二線關 · 數據回放</title>
-<link rel="stylesheet" href="replay.css?v=7">
+<link rel="stylesheet" href="replay.css?v=8">
 <link rel="stylesheet" href="ending.css?v=2">
 </head>
 <body data-store="solo">
@@ -19,4 +19,14 @@
 <input id="seek" type="range" min="0" max="0" value="0" step="1" disabled aria-label="回放時間">
 <div class="controls"><button id="play" disabled>播放</button><select id="speed" aria-label="播放速度"><option value=".5">0.5×</option><option selected>1×</option><option>2×</option><option>4×</option><option>8×</option><option>16×</option></select><select id="jump" disabled aria-label="跳至事件"><option>跳至事件…</option></select></div></footer>
 </main><p id="status" role="status"></p>
+<script>
+/* Replay-only visual fix: Leaflet emits raw +/- text underneath the existing CSS icons. */
+document.getElementById('atlas').addEventListener('load', function () {
+  const doc = this.contentDocument;
+  if (!doc || !doc.head) return;
+  const style = doc.createElement('style');
+  style.textContent = '.live-map .leaflet-control-zoom a { font-size: 0 !important; }';
+  doc.head.appendChild(style);
+});
+</script>
 <script type="module" src="replay.mjs?v=9"></script></body></html>
