@@ -2,7 +2,33 @@ export const names={boy:'男孩',worker:'工人',driver:'司機',guard:'聯防'}
 export const roles=Object.keys(names)
 export const pts={meet:[22.5999,114.0464],gate:[22.5970528,114.0468],gap:[22.5967419,114.0449],port:[22.518425,114.064321],hk:[22.511,114.0656]}
 export const labels={meet:'民樂村碰頭點',gate:'梅林檢查站',gap:'鐵絲網 · 遊戲點',port:'福田口岸交付區',hk:'抵港確認區',pin:'約定再會點'}
-export const cargo=[[22.5914,114.0483],[22.566,114.037],[22.555,114.05],[22.5401,114.0653],[22.5292,114.0553]]
+export const cargo=[[22.590787,114.050235],[22.566,114.037],[22.555,114.05],[22.5401,114.0653],[22.5292,114.0553]]
+// Station 01 is distinct from the driver's spawn. Existing cargo sessions retain their original point.
+const cargoPoints=s=>s.cargoVersion===2?cargo:[[22.5914,114.0483],...cargo.slice(1)]
+export const cargoNames=['梅林關內','下梅林','蓮花山西側','崗廈村','皇崗村']
+export const cargoLabel=i=>'貨運點 '+String(i+1).padStart(2,'0')+' · '+cargoNames[i]
+export function cargoTargets(s,role){
+ if(s.job!=='cargo')return []
+ if(role==='admin')return cargoPoints(s).map((p,i)=>[p,cargoLabel(i)+'（'+(i<s.cargo?'已完成':s.result?'已停止':i===s.cargo?'當前':'待完成')+'）'])
+ if(role==='driver'&&!s.result&&s.cargo<cargo.length)return [[cargoPoints(s)[s.cargo],cargoLabel(s.cargo)]]
+ return []
+}
+export function cargoProgress(s){
+ if(s.job!=='cargo')return ''
+ const riders=s.passengers.filter(r=>r!=='boy'||!s.port).map(r=>names[r]).join('、')
+ return '貨運 '+s.cargo+'/'+cargo.length+' 站 · 收入 '+s.cash.driver+'/100 元'+(riders?' · 隨車：'+riders:'')+(s.requested?' · 接應待回覆':s.accepted?' · 接應待確認':'')+(s.result?' · '+s.result:'')
+}
+export function driverCargoTask(s){
+ if(s.job!=='cargo')return ''
+ const boy=s.passengers.includes('boy')&&!s.port,worker=s.passengers.includes('worker')
+ const tail=s.result?(s.result==='收入達標'?'個人收入目標已達成。仍可協助關內乘客。':s.result+'。'):s.cargo<cargo.length?'貨運 '+s.cargo+'/'+cargo.length+' 站，收入 '+s.cash.driver+'/100 元。下一站：'+cargoLabel(s.cargo)+'（20 元）。':'貨運已完成。'
+ if(boy)return '男孩'+(worker?'與工人':'')+'已上車，隨車庇護生效。可繼續貨運或前往福田口岸交付區。'+tail
+ if(worker)return '工人已上車，男孩不在車上。'+tail
+ if(s.recap?.pickupDelivered)return '已協助男孩抵達交付區。'+tail
+ return tail
+}
+export const canOfferBribe=s=>s.job==='taxi'&&s.route==='taxi'&&s.inside.boy&&s.passengers.includes('boy')&&!s.port&&!s.result&&!s.answered
+export const canShowPortToDriver=s=>!s.port&&s.inside.boy&&s.passengers.includes('boy')
 export const starts={boy:[22.6012,114.044],worker:[22.6012,114.0489],driver:[22.5914,114.0483],guard:[22.52475,114.05796]}
 export const dist=(a,b)=>Math.hypot((a[0]-b[0])*111195,(a[1]-b[1])*102700)
 const near=(s,r,p)=>p&&dist(s.pos[r],p)<=45
@@ -13,7 +39,7 @@ export function crossed(a,b,target){
  const t=n/(n-m),mid=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]
  return dist(mid,target)<=45
 }
-export function fresh(){return {phase:'setup',taxiVersion:2,recap:{reviews:0},ready:false,autoCatch:true,pos:structuredClone(starts),sec:0,log:[],cash:{boy:30,worker:70,driver:0,guard:80},met:[],inside:{driver:true,guard:true},route:'',job:'',pin:null,reunited:false,injured:false,cover:1200,on:false,cargo:0,board:[],passengers:[],requested:false,accepted:false,bribe:false,answered:false,result:'',port:false,end:'',review:false,checks:0,seized:[],fees:0,rides:0,bribes:0,shieldUsed:0,boarding:[],payment:'worker',free:false,flashAt:42,flashEnd:47,seed:7213}}
+export function fresh(){return {phase:'setup',taxiVersion:2,cargoVersion:2,recap:{reviews:0,pickupTrips:0,freePickups:0,pickupDelivered:false},ready:false,autoCatch:true,pos:structuredClone(starts),sec:0,log:[],cash:{boy:30,worker:70,driver:0,guard:80},met:[],inside:{driver:true,guard:true},route:'',job:'',pin:null,reunited:false,injured:false,cover:1200,on:false,cargo:0,board:[],passengers:[],requested:false,accepted:false,bribe:false,answered:false,result:'',port:false,end:'',review:false,checks:0,seized:[],fees:0,rides:0,bribes:0,shieldUsed:0,boarding:[],payment:'worker',free:false,flashAt:42,flashEnd:47,seed:7213}}
 function log(s,m){s.log.unshift([s.sec,m]);s.log.length=Math.min(s.log.length,160)}
 function end(s,message){s.end=message;s.phase='ended';s.on=false;if(s.job==='taxi'&&!s.result)s.result='訂單失敗';log(s,message)}
 function earn(s,n){s.cash.driver+=n;if(s.cash.driver>=100&&!s.result){s.result='收入達標';log(s,'司機收入累計 100 元，個人目標完成')}}
@@ -48,7 +74,13 @@ export function visible(s,r,k){
  if(s.route==='pair'&&dist(s.pos.worker,s.pos.boy)<=45||s.injured&&s.on)return s.sec>=s.flashAt&&s.sec<s.flashEnd
  return !s.on
 }
-function arrivePort(s,withDriver){s.port=true;s.on=false;s.bribe=false;s.review=false;if(s.job==='taxi'&&s.passengers.includes('boy')&&withDriver&&!s.result)s.result='守約送達';log(s,'男孩抵達交付區，停止追捕')}
+function arrivePort(s,withDriver){
+ const carried=s.passengers.includes('boy')&&withDriver
+ s.port=true;s.on=false;s.bribe=false;s.review=false
+ if(s.job==='taxi'&&carried&&!s.result)s.result='守約送達'
+ if(s.route!=='taxi'&&carried){(s.recap??={}).pickupDelivered=true;s.passengers=s.passengers.filter(r=>r!=='boy');log(s,'司機協助男孩抵達交付區，隨車庇護結束')}
+ log(s,'男孩抵達交付區，停止追捕')
+}
 function crossWire(s,ok){s.cash.boy-=30;s.inside.boy=true;s.injured=!ok;if(ok){s.inside.worker=true;s.reunited=true}log(s,ok?'兩人結伴越線，男孩免傷，工人保持綠點':'男孩獨自越線，支付 30 元並受傷')}
 function crossTaxi(s){s.inside.boy=s.inside.worker=true;s.passed=true;log(s,'三人同車入關，守約庇護生效')}
 function crossWorker(s){s.inside.worker=true;s.passed=true;log(s,'工人持證入關，綠點變紅')}
@@ -56,7 +88,7 @@ function sync(s){
  if(s.phase!=='play')return
  if(s.on&&!s.manualCover&&!togetherOnFoot(s)){s.coverMessage='你們已分開，庇護已暫停，餘時保留。';s.on=false;s.coverConsent={};log(s,'兩人已分開，工人庇護暫停')}
  if(s.sec>=7200){end(s,'時間耗盡');return}
- if(s.route==='taxi'&&s.inside.boy&&s.passengers.includes('boy')&&!s.result&&!s.port&&!s.answered&&!s.bribe&&dist(s.pos.guard,s.pos.driver)<=1000){s.bribe=true;log(s,'司機收到聯防的賄賂選擇')}
+ if(canOfferBribe(s)&&!s.bribe&&dist(s.pos.guard,s.pos.driver)<=1000){s.bribe=true;log(s,'司機收到聯防的賄賂選擇')}
  if(s.inside.boy&&(s.route!=='split'||s.reunited)&&!s.port&&(!s.passengers.includes('boy')||dist(s.pos.driver,s.pos.boy)<=45)&&near(s,'boy',pts.port)){arrivePort(s,dist(s.pos.driver,s.pos.boy)<=45)}
  if(s.port&&near(s,'boy',pts.hk))end(s,'男孩成功抵港')
  const separation=dist(s.pos.guard,s.pos.boy)
@@ -111,7 +143,7 @@ export function options(s,manual=false){
  if(s.met.length===2&&!s.route){
  for(const [id,title] of [['pair','一起翻網'],['split','分頭入關'],['request','請求關外載客']])add('worker',id,title,()=>{s.route=id},id!=='request'||(!s.job&&!s.refused),'司機已選貨運或已拒絕')
  }
- if(!s.job&&!['taxi','request'].includes(s.route))add('driver','cargo','選擇走私貨運',()=>s.job='cargo')
+ if(!s.job&&!['taxi','request'].includes(s.route))add('driver','cargo','選擇走私貨運',()=>{s.job='cargo';s.cargoVersion=2;const recap=s.recap??={};recap.pickupTrips??=0;recap.freePickups??=0;recap.pickupDelivered??=false})
  if(s.route==='request'){
  add('driver','take','接受載客訂單',()=>{s.job=s.route='taxi'})
  add('driver','refuse','拒絕載客',()=>{s.route='';s.refused=true})
@@ -135,9 +167,14 @@ export function options(s,manual=false){
  if(s.route==='taxi'&&s.inside.boy&&!s.port){
    for(const r of s.passengers)add(r,'exit',r==='worker'?'下車掩護':'離開出租車',()=>leaveTaxi(s,r))
  }
- if(s.job==='cargo'&&s.cargo<5&&!s.result)add('driver','deliver','交貨 · 第 '+(s.cargo+1)+' 站',()=>{s.cargo++;earn(s,20)},nearby('driver',cargo[s.cargo]),'司機到當前貨運站')
- if(s.reunited&&!s.port&&!s.requested&&!s.accepted&&s.passengers.length<2)add('worker','pickup','請求關內接應',()=>{s.requested=true;s.pickupDeclined=false})
- if(s.requested){add('driver','yes','同意接應',()=>{s.accepted=true;s.requested=false});add('driver','no','拒絕接應',()=>{s.requested=false;s.pickupDeclined=true})}
+ if(s.job==='cargo'&&s.cargo<cargo.length&&!s.result)add('driver','deliver','確認交貨 · '+cargoLabel(s.cargo),()=>{const station=s.cargo++;earn(s,20);log(s,cargoLabel(station)+' 交貨完成，收入 +20 元，累計 '+s.cash.driver+' 元')},nearby('driver',cargoPoints(s)[s.cargo]),'司機到當前貨運點 45 米範圍內')
+ if(s.reunited&&!s.port&&!s.requested&&!s.accepted&&s.passengers.length<2)add('worker','pickup','請求關內接應',()=>{s.requested=true;s.pickupDeclined=false;s.pickupCancelled=false})
+ if((s.requested||s.accepted)&&!s.port){
+  const cancel=()=>{s.requested=false;s.accepted=false;s.boarding=[];s.confirm=[];s.free=false;s.pickupDeclined=false;s.pickupCancelled=true}
+  add('worker','cancelPickup','取消接應請求',cancel)
+  if(s.accepted)add('driver','cancelPickup','取消本次接應',cancel)
+ }
+ if(s.requested){add('driver','yes','同意接應',()=>{s.accepted=true;s.requested=false});add('driver','no','拒絕接應',()=>{s.requested=false;s.pickupDeclined=true;s.pickupCancelled=false})}
  if(s.accepted&&!s.port){
  const available=['boy','worker'].filter(r=>!s.passengers.includes(r))
  if(!s.boarding.length){for(const rs of [ ['boy'],['worker'],['boy','worker'] ].filter(a=>a.every(r=>available.includes(r)))){
@@ -149,11 +186,16 @@ export function options(s,manual=false){
  add('driver','gift','免費搭載',()=>{s.confirm.push('driver');s.free=true},together,'等乘客到場')}
  for(const r of s.boarding)if(!s.confirm.includes(r))add(r,'ride','確認上車',()=>s.confirm.push(r),together,'與司機會合')
  const payer=s.payment,amount=s.free?0:s.boarding.length*20
- add(amount?'worker':'driver','pay',amount?'為'+s.boarding.map(r=>names[r]).join('、')+'支付 '+amount+' 元':'確認免費接應',()=>{s.cash[payer]-=amount;s.fees+=amount;earn(s,amount);s.passengers.push(...s.boarding);for(const r of s.boarding)s.pos[r]=[...s.pos.driver];s.lastPickup=[...s.boarding];s.boarding=[];s.accepted=false;if(s.passengers.includes('boy')){s.on=false;s.coverConsent={};s.coverMessage=''}},together&&(!amount||nearby('worker',s.pos.driver))&&s.confirm.length===s.boarding.length+1&&s.cash[payer]>=amount,'工人到場，司機與每名乘客確認且餘額足夠')
+ add(amount?'worker':'driver','pay',amount?'為'+s.boarding.map(r=>names[r]).join('、')+'支付 '+amount+' 元':'確認免費接應',()=>{s.cash[payer]-=amount;s.fees+=amount;earn(s,amount);s.passengers.push(...s.boarding);for(const r of s.boarding)s.pos[r]=[...s.pos.driver];s.lastPickup=[...s.boarding];s.boarding=[];s.accepted=false;s.confirm=[];s.pickupDeclined=false;s.pickupCancelled=false
+ const recap=s.recap??={};recap.pickupTrips=(recap.pickupTrips||0)+1
+ if(s.free)recap.freePickups=(recap.freePickups||0)+1
+ log(s,'關內接應完成 · '+s.lastPickup.map(r=>names[r]).join('、')+'上車 · '+(amount?'工人支付 '+amount+' 元':'免費搭載')+' · 司機累計 '+s.cash.driver+' 元')
+ if(s.passengers.includes('boy')){s.on=false;s.coverConsent={};s.coverMessage='';if(s.lastPickup.includes('boy'))log(s,'男孩隨車庇護生效，黑點對聯防隱藏（有效同車定位）')}
+ if(s.lastPickup.includes('worker'))log(s,'工人隨車，定位對聯防隱藏（有效同車定位）')},together&&(!amount||nearby('worker',s.pos.driver))&&s.confirm.length===s.boarding.length+1&&s.cash[payer]>=amount,'工人到場，司機與每名乘客確認且餘額足夠')
  add('driver','cancel','取消此次上車',()=>{s.boarding=[];s.confirm=[]})
  }}
- if(s.inside.boy&&s.route!=='taxi')for(const r of s.passengers)add(r,'exit','確認下車',()=>{s.passengers=s.passengers.filter(k=>k!==r)})
- if(s.bribe||manual&&!s.answered&&!s.port&&!s.result){add('driver','bribe','收下 50 元，承認載客',()=>{s.bribe=false;s.answered=true;s.cash.guard-=50;s.cash.driver+=50;s.bribes=50;s.result='出賣乘客'});add('driver','hide','拒絕並守約',()=>{s.bribe=false;s.answered=true})}
+ if(s.inside.boy&&s.route!=='taxi')for(const r of s.passengers)add(r,'exit',r==='worker'?'下車掩護':'離開出租車',()=>{s.passengers=s.passengers.filter(k=>k!==r);log(s,names[r]+(r==='boy'?'已離車，隨車庇護結束，恢復獨自行動及工人庇護判定':'下車掩護，恢復自身定位'))})
+ if(canOfferBribe(s)&&(s.bribe||manual)){add('driver','bribe','收下 50 元，承認載客',()=>{s.bribe=false;s.answered=true;s.cash.guard-=50;s.cash.driver+=50;s.bribes=50;s.result='出賣乘客'});add('driver','hide','拒絕並守約',()=>{s.bribe=false;s.answered=true})}
  if(manual){
   if(!s.inside.boy){
    if(s.route==='pair'||s.route==='split'&&s.pin)add('boy','wireCross','確認翻網入關',()=>crossWire(s,s.route==='pair'))
@@ -174,5 +216,5 @@ export function options(s,manual=false){
  }
  return out
 }
-export function act(s,r,id,manual=false){const a=options(s,manual).find(o=>o.r===r&&o.id===id);if(!a?.ok)return false;a.func();log(s,(names[r]||'管理員')+' · '+a.title);if(!manual)sync(s);return true}
+export function act(s,r,id,manual=false){const a=options(s,manual).find(o=>o.r===r&&o.id===id);if(!a?.ok)return false;a.func();if(!['deliver','pay'].includes(id)&&!(id==='exit'&&s.route!=='taxi'))log(s,(names[r]||'管理員')+' · '+a.title);if(!manual)sync(s);return true}
 export function setPin(s,p){if(s.route!=='split'||s.reunited||side(p)>=0||p[0]<22.519)return false;s.pin=p;log(s,'工人更新關內再會點');return true}

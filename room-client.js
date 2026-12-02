@@ -88,7 +88,7 @@ async function call(body,identity=session){
  const data=await res.json();if(!res.ok)throw Object.assign(Error(data.error||'連接失敗'),{status:res.status});return data;
 }
 function enter(s,fromLogin=true){session=s;startScreenJournal(s,fromLogin);localStorage.setItem(storeKey,JSON.stringify(s));$('entry').hidden=true;$('game').hidden=false;
- preview.open=false;showPreviewFullscreen(false);previewMap.removeAttribute('src');$('atlas').src='./geo.html?embed=1&field=1&live=1&v=5';$('identity').textContent='房間 '+s.code;$('goal').textContent='正在恢復房間…';refresh()}
+ preview.open=false;showPreviewFullscreen(false);previewMap.removeAttribute('src');$('atlas').src='./geo.html?embed=1&field=1&live=1&v=6';$('identity').textContent='房間 '+s.code;$('goal').textContent='正在恢復房間…';refresh()}
 async function login(create){
  if(pending)return;pending=true;$('join-error').textContent='正在連接房間…';
  try{const code=join.elements.code.value.trim().toUpperCase(),saved=stored('second-line-key-'+code);
@@ -127,6 +127,7 @@ function controls(actions){
    details('人未到齊，現在開局？',view.roster.length+'/4 名玩家已分配角色。空缺：'+missing.map(r=>names[r]).join('、')+'。開局後立即計時，本房間將停止接收新玩家。',[['確認提前開局',()=>{$('decision').close();act('begin',{confirmMissing:missing})}]])
   }
   else if(a==='viewPort')focusPort();
+  else if(a==='viewCargo'||a==='viewDelivery'||a==='viewCargoAll')focusTask(a==='viewCargo'?'cargo':a==='viewCargoAll'?'cargoAll':'delivery');
   else if(decisionGuide(a,view.role))confirmChoice(a,l);
   else if(a==='reviewDetails')review();
   else if(a==='fieldReview'){details('現場復核','僅在現場已發現男孩、需要裁判核對時提交。',[['提交復核申請',sendReview]]);addPhotoInput()}
@@ -140,7 +141,8 @@ function decisionGuide(id,role){
   split:'先約好關內再會點。你持證過站後變為紅點；男孩獨自翻網會支付 30 元並受傷。你們仍看不到彼此的位置。',
   request:'司機接單後，三人須在碰頭點確認同車。你付 30 元，男孩付 20 元。現在只會發出請求。',
   take:'到民樂村接兩名乘客，三人確認同車後共收 50 元。守約把男孩送到交付區即完成訂單。',
-  cargo:'共 5 個貨運站，每次到站交貨賺 20 元。仍可接應關內乘客，但不能再接關外載客訂單。',
+  cargo:'共 5 個貨運點，依序到站交貨，每站 20 元。貨運與關內接應收入合計 100 元達標。選定貨運後不能再接關外載客訂單。',
+  cancelPickup:'取消本次關內接應安排，不收費。工人可再次提出請求。',
   pickup:'司機可只接男孩、只接你，或接兩人。每人 20 元，由你在場代付；司機也可免費搭載。你可以留在車外掩護。',
   exit:role==='boy'?'離車後，你要自行前往交付區，也不再享有隨車庇護。確定離車？':'男孩可以繼續隨車，你可以留在車外掩護。',
   pay:'請核對乘客及費用。確認後會完成接應，收費按按鈕列出的金額結算。',
@@ -153,6 +155,7 @@ function confirmChoice(id,label){
  details(label,decisionGuide(id,view.role),[[id==='cargo'?'選定貨運':label,()=>submitDecision(id)]])
 }
 function focusPort(){const atlas=$('atlas');atlas.contentWindow.postMessage({type:'view-port-target'},location.origin)}
+function focusTask(kind){$('atlas').contentWindow?.postMessage({type:'view-task-target',kind},location.origin)}
 function showIdentity(){
  if(!view?.identityCard)return
  details('你是'+view.title,view.identityCard,[[view.started?'查看當前任務':'我知道了，查看起點',()=>$('decision').close()]])
@@ -179,6 +182,11 @@ function drawActions(v){
  let actions=v.actions.filter(([a])=>a!=='review').map(([a,label])=>[a,a==='wireCross'?'支付 30 元並通過':label]);
  if(picking&&!actions.some(([a])=>a==='pin')&&!(delegatedPin&&v.director?.some(row=>row.choices.some(([a])=>a==='pin')))){picking=false;mapUpdate()}
  if(v.atPort&&!v.end&&!v.paused)actions.push(['viewPort','查看抵港確認區']);
+ if(!v.end&&!v.paused&&v.role==='driver'){
+  if(v.targets?.some(x=>x[1].startsWith('貨運點 ')))actions.push(['viewCargo','查看貨運點'])
+  if(v.targets?.some(x=>x[1]==='福田口岸交付區'))actions.push(['viewDelivery','查看交付區'])
+ }
+ if(v.role==='admin'&&!v.end&&!v.paused&&v.targets?.some(x=>x[1].startsWith('貨運點 '))){actions.push(['viewCargoAll','查看全部貨運點']);if(v.targets.some(x=>x[1].includes('（當前）')))actions.push(['viewCargo','查看當前貨運點'])}
  if(picking)actions=[['cancelPin','取消'],['savePin','確認約在這裡']];
  if(v.role==='guard'&&v.actions.some(([a])=>a==='review'))actions.push(['fieldReview','現場復核']);
  if(v.role==='admin'&&!v.started&&v.roster.length&&v.roster.every(x=>names[x.role]))actions.push(['begin',v.roster.length<4?'提前開始遊戲':'確認就位，開始遊戲']);
@@ -262,7 +270,7 @@ function presentResult(v){
 }
 function driverNotice(v){
  const bribe=v.role==='driver'&&v.actions.some(([id])=>id==='bribe')
- const priority=!!names[v.role]&&v.actions.some(([id])=>['bribe','take','yes','board','ride','pay','gift','charge','cover'].includes(id))
+ const priority=!!names[v.role]&&v.actions.some(([id])=>['bribe','take','yes','no','board','ride','pay','gift','charge','cover','deliver','cancelPickup'].includes(id)||id.startsWith('choose'))
  $('card').classList.toggle('priority-choice',priority)
  const dialog=$('decision')
  if(!bribe){
@@ -282,7 +290,7 @@ function receive(v){
  if(v.closed){endRoom(v);return}
  if(stopped||!v.role||v.now<lastStamp)return;const previousEnd=view?.end;lastStamp=v.now;view=v;received=Date.now();sync='進度已同步';
  $('identity').textContent=v.title;$('identity').style.setProperty('--role',v.actors.find(a=>a.own)?.color||palette[v.role]||'#656359');
- $('goal').textContent=v.roster?(v.end?'主線結束 · '+v.end:v.paused?'遊戲已暫停':v.started?(v.review?'有待裁定事項':v.roster.length+' 名玩家 · 查看狀態'):'房間 '+session.code+' · '+v.roster.length+'/4 人已進房'):v.task;
+ $('goal').textContent=v.roster?(v.end?'主線結束 · '+v.end:v.paused?'遊戲已暫停':v.started?(v.review?'有待裁定事項':v.cargoProgress||v.roster.length+' 名玩家 · 查看狀態'):'房間 '+session.code+' · '+v.roster.length+'/4 人已進房'):v.task;
  const signature=JSON.stringify([!!v.started,v.task,v.actions,!!v.review,v.end]);
  if(signature!==actionSignature){actionSignature=signature;fold(v.role==='admin'||!(v.roster&&v.started&&!v.review&&!v.end));$('response').textContent=''}
  if(!previousEnd&&view.end&&$('decision').open&&$('dialog-title').textContent!=='本局結束')$('decision').close();
@@ -303,7 +311,7 @@ function clock(){if(!view)return;const elapsed=Date.now()-received,v=view;
  $('time-label').hidden=!v.started||!!v.end;
  $('time-label').textContent=v.paused?'已暫停':'剩餘時間';
  $('clock').textContent=v.end?'已結算':v.started?format((v.remainingMs??(v.started+7200000-v.now))-(v.paused?0:elapsed)):'等待開局';
- $('meta').textContent=[v.money!=null?v.money+' 元':'',v.injured?'男孩受傷':'',v.shield!=null?(v.covering?'庇護中 ':'庇護可用 ')+format(v.shield-(v.covering&&!v.paused?elapsed:0)):'',v.result,v.feedback].filter(Boolean).join('　');
+ $('meta').textContent=[v.money!=null?v.money+' 元':'',v.injured?'男孩受傷':'',v.vehicleCover?'隨車庇護':v.shield!=null?(v.covering?'庇護中 ':'庇護可用 ')+format(v.shield-(v.covering&&!v.paused?elapsed:0)):'',v.result,v.feedback].filter(Boolean).join('　');
  $('status').textContent=[sync,names[v.role]?(v.actors.find(a=>a.own)&&v.now+elapsed-v.actors.find(a=>a.own).time>20000?'上次定位 '+Math.floor((v.now+elapsed-v.actors.find(a=>a.own).time)/1000)+' 秒前':gps):''].filter(Boolean).join(' · ')}
 async function act(action,extra={}){if(pending||stopped||shutting)return;pending=true;
  $('response').textContent='正在提交…';
@@ -311,7 +319,7 @@ async function act(action,extra={}){if(pending||stopped||shutting)return;pending
  let next;try{next=await call(payload)}catch(e){
    if(stopped||shutting||e.status&&e.status<500)throw e;
    next=await call(payload);
- }if(action==='pin'){picking=false;delegatedPin=null}receive(next);if(stopped)return;if(action==='wireCross')$('response').textContent='已確認翻網入關。';else if(action.startsWith('inspect'))$('response').textContent=next.feedback||'查驗已完成。';else $('response').textContent=action==='pin'?'約定地點已同步給兩人。':'操作已確認。'}
+ }if(action==='pin'){picking=false;delegatedPin=null}receive(next);if(stopped)return;if(action==='wireCross')$('response').textContent='已確認翻網入關。';else if(action.startsWith('inspect'))$('response').textContent=next.feedback||'查驗已完成。';else if(action==='deliver')$('response').textContent='交貨完成 +20 元'+(next.money!=null?' · 累計 '+next.money+' 元':'');else $('response').textContent=action==='pin'?'約定地點已同步給兩人。':'操作已確認。'}
  catch(e){$('response').textContent=action==='review'?'當前無法提交復核，請與裁判聯繫。':e.message;refresh()}finally{pending=false}}
 async function refresh(){if(!session||polling||stopped||shutting)return;polling=true;try{receive(await call({op:'state'}))}
  catch(e){if([403,404,410].includes(e.status)){endRoom({closed:true,expired:true});return}if(stopped)return;sync='等待重新連接';$('status').textContent=sync;clock()}finally{polling=false}}

@@ -81,16 +81,16 @@ dialog img { max-width: 100%; max-height: 220px; }
 #photo { max-width: 100%; }
 input { accent-color: #202020; }
 button:focus-visible,select:focus-visible,summary:focus-visible { outline: 3px solid #747474; outline-offset: 2px; }
-#storageWarning { padding: 8px 3%; background: #fff1cc; color: #593914; }
+#storageWarning { padding: 8px 3%; background: #f2f2f2; color: #202020; }
 #roomFlow { width: min(500px,92vw); }
 #flowError:empty { display: none; }
-#flowError { color: #922f26; }
+#flowError { color: #303030; }
 #flowItems { display: grid; gap: 7px; max-height: 45vh; overflow: auto; }
 #flowItems button { text-align: left; }
 #roomFlow a { color: var(--ui-ink); }
 
-/* Keep the live game's priority alert accent, not a decorative page colour. */
-#bribeNotice:not([hidden]) { position: sticky; top: 0; z-index: 600; display: grid; gap: 5px; padding: 10px 3%; background: #fff4d9; color: #582800; border-block: 3px solid #a64a08; }
+/* Priority alerts use a strong monochrome border. */
+#bribeNotice:not([hidden]) { position: sticky; top: 0; z-index: 600; display: grid; gap: 5px; padding: 10px 3%; background: #f2f2f2; color: #202020; border-block: 3px solid #202020; }
 #bribeNotice strong { font-size: 1.15rem; }
 
 /* The player preview uses the live floating HUD and choice sheet. */
@@ -98,10 +98,10 @@ button:focus-visible,select:focus-visible,summary:focus-visible { outline: 3px s
 .seat-stage #preview { height: 100%; min-height: 210px; }
 #seatHud { position: absolute; top: 10px; left: 12px; padding: 8px 12px; display: grid; gap: 3px; background: var(--ui-float); border: 1px solid var(--ui-edge); border-radius: 12px; box-shadow: var(--ui-shadow); pointer-events: none; }
 #seatClock { font: 700 23px/1.1 ui-monospace,monospace; }
-#seatIdentity { color: #25282b; font-weight: 650; font-size: 14px; }
+#seatIdentity { color: #282828; font-weight: 650; font-size: 14px; }
 #seatIdentity::before { content: ""; display: inline-block; width: 8px; height: 8px; background: var(--role,#666); border-radius: 50%; margin-right: 6px; }
 #seatCard { position: absolute; bottom: 8px; left: 8px; right: 8px; max-height: 58%; overflow: auto; z-index: 500; background: var(--ui-float); color: var(--ui-ink); padding: 12px 15px; border: 1px solid var(--ui-edge); border-radius: 16px; box-shadow: var(--ui-shadow); }
-#seatCard.priority-choice { border: 3px solid #a64a08; background: #fff4d9; }
+#seatCard.priority-choice { border: 3px solid #202020; background: #f2f2f2; }
 #seatMeta { font-weight: 650; margin: 0 42px 6px 0; font-size: 13px; }
 #seatCard h3,#seatCard p { margin: 0 0 7px; }
 #seatClose { float: right; }

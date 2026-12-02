@@ -45,6 +45,12 @@ function mountLiveMap(){
    document.body.style.setProperty('--sheet-space',bottomInset+'px');
    document.body.style.setProperty('--top-space',topInset+'px');return
   }
+  if(e.data?.type==='view-task-target'){
+   const list=data?.targets||[];if(e.data.kind==='cargoAll'){if(!data.staff)return;const points=list.filter(x=>x[1].startsWith('貨運點 ')).map(x=>x[0]);if(points.length)map.fitBounds(L.latLngBounds(points),{paddingTopLeft:[35,topInset+24],paddingBottomRight:[35,bottomInset+24],maxZoom:16});return}
+   const target=e.data.kind==='cargo'?(list.find(x=>x[1].startsWith('貨運點 ')&&x[1].includes('（當前）'))||list.find(x=>x[1].startsWith('貨運點 '))):e.data.kind==='delivery'?list.find(x=>x[1]==='福田口岸交付區'):null
+   if(target)map.setView(target[0],17)
+   return
+  }
   if(e.data?.type==='view-port-target'){
    const target=(data?.targets||[]).find(x=>x[1]==='抵港確認區')
    if(target)map.setView(target[0],17)

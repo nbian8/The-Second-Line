@@ -79,7 +79,21 @@ function playerResult(game, role, outcome, end) {
     if (game.rides > 0) money('關外車費收入',game.rides);
     if (game.fees > 0) money('關內接應收入',game.fees);
     if (game.bribes > 0) money('賄賂收入',game.bribes);
-    if (game.job === 'cargo') count('已交貨',game.cargo);
+    if (game.job === 'cargo') {
+      count('已交貨',game.cargo);
+      money('貨運收入',Number.isFinite(game.cargo)?game.cargo*20:0);
+      stats.push(['個人收入目標',game.result==='收入達標'?'已達標':'未達標']);
+      if (!game.result) {
+        title=game.recap?.pickupDelivered?'你協助男孩抵達交付區':'你的貨運行程結束';
+        closing=game.recap?.pickupDelivered?'你的收入未達標，但你把男孩送到了交付區。':game.recap?.pickupTrips?'你完成了一部分貨運，也選擇了接應乘客。':'你的貨運收入還未達標。';
+      }
+    }
+    if (game.rides!==50&&(game.job==='cargo'||game.recap?.pickupTrips)) {
+      count('關內接應',game.recap?.pickupTrips);
+      count('免費接應',game.recap?.freePickups);
+      if (game.recap?.pickupDelivered)stats.push(['協助男孩送達','已送至交付區']);
+      else if(game.job==='cargo'&&game.cargoVersion===2)stats.push(['協助男孩送達','未送至交付區']);
+    }
     money('最終金額',game.cash?.driver);
   }
 

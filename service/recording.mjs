@@ -28,7 +28,12 @@ export function connectionEvents(s,m,t,events){
 function getView(v){
  const {actors,targets,task}=v,actions=v.actions.slice()
  if(v.role==='admin'&&v.review&&!v.end)actions.push(['reviewDetails','現場抓捕復核'])
- const info=[v.money==null?'':v.money+' 元',v.injured?'男孩受傷':'',v.covering?'庇護中':'',v.result||''].filter(Boolean)
+ if(!v.end&&!v.paused&&v.role==='driver'){
+  if(targets.some(x=>x[1].startsWith('貨運點 ')))actions.push(['viewCargo','查看貨運點'])
+  if(targets.some(x=>x[1]==='福田口岸交付區'))actions.push(['viewDelivery','查看交付區'])
+ }
+ if(!v.end&&!v.paused&&v.role==='admin'&&targets.some(x=>x[1].startsWith('貨運點 '))){actions.push(['viewCargoAll','查看全部貨運點']);if(targets.some(x=>x[1].includes('（當前）')))actions.push(['viewCargo','查看當前貨運點'])}
+ const info=[v.money==null?'':v.money+' 元',v.injured?'男孩受傷':'',v.vehicleCover?'隨車庇護':v.covering?'庇護中':'',v.result||'',v.role==='guard'?v.feedback||'':''].filter(Boolean)
  return {actors,targets,task,actions,info,...(v.settlement?{settlement:v.settlement}:{})}
 }
 export function makeFrame(s,t,events,responseMember,responseView,projectEnding=false,finalSettlements){
