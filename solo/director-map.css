@@ -1,0 +1,7 @@
+/* Preserve the live atlas, with compact insets for the simulator's two maps. */
+.director-map.live-map { --top-space: 0px; --sheet-space: 0px; }
+.director-map .leaflet-control-zoom a { width: 36px; height: 36px; }
+.director-map .mapactor { border: 3px solid white; border-radius: 50%; box-shadow: 0 0 0 1px #535953; }
+.director-map .tag { background: #fff; border: 1px solid #b9b9b9; padding: 2px 5px; font: 12px system-ui,sans-serif; box-shadow: none; }
+.director-map .leaflet-tooltip { pointer-events: none; }
+.player-map.live-map { --top-space: 76px; --sheet-space: 0px; }

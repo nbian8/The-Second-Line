@@ -13,3 +13,22 @@
 .seat-stage{position:relative;min-height:210px}.seat-stage #preview{min-height:210px;height:100%}
 #seatCard{position:absolute;bottom:8px;left:8px;right:8px;max-height:94%;overflow:auto;z-index:500;background:#fffdf6;color:#18231e;padding:12px 15px;border:1px solid #697b70;border-radius:8px;box-shadow:0 3px 15px #14251c24}
 #seatCard h3,#seatCard p{margin:0 0 7px}#seatClose{float:right}#seatButtons{display:flex;gap:6px;flex-wrap:wrap}#seatCard[hidden],#again[hidden]{display:none}
+
+/* The rehearsal retains its desktop controls, while the player preview follows the live HUD. */
+#atlas,#preview { display:block;width:100%;border:0;background:#fafafa; }
+#maptip { bottom:12px; }
+.maphead,.previewhead { flex-wrap:wrap; }
+.maphead button,.previewhead button { font-size:12px; }
+.seat-stage { height:clamp(430px,65vh,640px);background:#fafafa; }
+.seat-stage #preview { height:100%; }
+#seatHud { position:absolute;top:10px;left:12px;padding:8px 12px;display:grid;gap:3px;background:#fff;border:1px solid #c7c7c7;border-radius:12px;box-shadow:0 3px 14px #00000017;pointer-events:none; }
+#seatClock { font:700 23px/1.1 ui-monospace,monospace; }
+#seatIdentity { color:#25282b;font-weight:650;font-size:14px; }
+#seatIdentity::before { content:'';display:inline-block;width:8px;height:8px;background:var(--role,#666);border-radius:50%;margin-right:6px; }
+#seatCard { background:#fff; border:1px solid #c7c7c7;border-radius:16px;box-shadow:0 3px 14px #00000017;max-height:58%; }
+#seatCard.priority-choice { border:3px solid #a64a08;background:#fff4d9; }
+#seatMeta { font-weight:650;margin:0 42px 6px 0;font-size:13px; }
+#seatButtons button { min-height:42px;border-radius:10px; }
+#seatText { line-height:1.55; }
+#seatOpen { margin:8px 12px; }
+@media(max-width:800px){.seat-stage {height:clamp(430px,68vh,650px)}.previewhead {gap:6px}.maphead select{margin-left:0}}

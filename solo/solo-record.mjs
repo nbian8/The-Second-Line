@@ -31,7 +31,7 @@ export function getArchive(code){
   })
 }
 export async function createArchive(){
-  const archive={code:crypto.randomUUID(),start:Date.now(),end:null,title:'單人全流程測試',status:'active',players:['boy','worker','driver','guard'],sequence:0}
+  const archive={mode:'solo',code:crypto.randomUUID(),start:Date.now(),end:null,title:'單人全流程測試',status:'active',players:['boy','worker','driver','guard'],sequence:0}
   await transact(['archives'],'readwrite',tx=>tx.objectStore('archives').add(archive))
   return archive
 }

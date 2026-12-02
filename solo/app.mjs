@@ -1,7 +1,8 @@
 import {settlement} from './settlement.mjs?v=2'
 import {createEnding} from './ending.mjs?v=2'
-import {migrateTaxi,names,roles,pts,labels,cargo,fresh,dist,visible,tick,options,act,move,setPin,side} from './rules.mjs?v=2'
-const $=id=>document.getElementById(id), key='sz-solo-rehearsal-1',color={boy:'#222624',worker:'#227149',driver:'#ab4438',guard:'#284b79',admin:'#687469'}
+import {migrateTaxi,names,roles,pts,labels,cargo,starts,fresh,dist,visible,tick,options,act,move,setPin,side} from './rules.mjs?v=3'
+const $=id=>document.getElementById(id), key='sz-solo-rehearsal-1',color={boy:'#202020',worker:'#197847',driver:'#ae3532',guard:'#244877',admin:'#687469'}
+const titles={...names,driver:'出租車司機',guard:'聯防隊員'}
 import {getArchive,createArchive,appendFrames,saveReplay,discardDraft,listArchives} from './solo-record.mjs'
 let archive=null,closed=true,clockTimer,pending=[],writeQueue=Promise.resolve(),startedWriting=false,gameStart=null
 let lastViews={},lastActors={},lastGameLog=null,selectingAfterClose=false
@@ -15,26 +16,61 @@ function checkpoint(){history.push(structuredClone(s));if(history.length>28)hist
 const fmt=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0')
 const sel=(el,arr)=>el.replaceChildren(...arr.map(([v,n])=>new Option(n,v)))
 sel($('actor'),Object.entries(names));sel($('view'),Object.entries(names));$('view').value='guard'
-function buildMap(id,mini){
- let m=L.map(id,{zoomControl:!mini,preferCanvas:true,minZoom:11,maxZoom:19,maxBounds:[[22.48,113.98],[22.63,114.105]],maxBoundsViscosity:.85}).setView(pts.meet,15)
- m.attributionControl.setPrefix(false);m.attributionControl.addAttribution('© OpenStreetMap')
- createAtlasContext([[22.506,114.0075],[22.609,114.0775]]).addTo(m)
- if(!mini)createWalkingMap(m).enable()
- for(const [line,style] of [[secondLine,{color:'#495649',weight:3,dashArray:'8 4'}],[historicalPortLine,{color:'#6c7374',weight:2,dashArray:'3 4'}]])L.polyline(line,{...style,interactive:false}).addTo(m)
- return m
+// Mount the same atlas used by the multiplayer game and replay, in separate frames.
+function loadAtlas(id,kind){
+ const frame=$(id)
+ return new Promise((resolve,reject)=>{
+  const timeout=setTimeout(()=>reject(Error('地圖載入逾時，請重新整理。')),20000)
+  function loaded(){
+   if(frame.contentWindow.location.href==='about:blank')return
+   clearTimeout(timeout);frame.removeEventListener('load',loaded)
+   const atlas=frame.contentWindow.replayAtlas
+   if(atlas)resolve(atlas);else reject(Error('未能載入遊戲地圖，請重新整理。'))
+  }
+  frame.addEventListener('load',loaded)
+  frame.src='geo.html?embed=1&replay=1&director='+kind+'&v=4'
+ })
 }
-const map=buildMap('atlas',false),preview=buildMap('preview',true)
-const players={},miniLayer=L.layerGroup().addTo(preview),sites=L.layerGroup().addTo(map),miniSites=L.layerGroup().addTo(preview)
+const [adminAtlas,playerAtlas]=await Promise.all([loadAtlas('atlas','admin'),loadAtlas('preview','player')]).catch(error=>{
+ $('storageWarning').hidden=false;$('storageWarning').textContent=error.message;throw error
+})
+const {map,L}=adminAtlas,preview=playerAtlas.map,PL=playerAtlas.L
+map.setView(pts.meet,15,{animate:false})
+const players={},miniLayer=PL.layerGroup().addTo(preview),sites=L.layerGroup().addTo(map),miniSites=PL.layerGroup().addTo(preview)
+function toggleLayer(atlas,id){let modern=false;$(id).onclick=()=>{modern=!modern;atlas.layerMode(modern);$(id).textContent=modern?'1994 簡圖':'今日街圖'}}
+toggleLayer(adminAtlas,'mapLayer');toggleLayer(playerAtlas,'pvLayer')
+function focusPlayer(){const p=s.pos[$('view').value];if(s.ready&&p)preview.setView(p,Math.max(16,preview.getZoom()),{animate:false})}
+$('pvLocate').onclick=focusPlayer
+$('pvIdentity').onclick=()=>{if(s.ready&&!s.end){knownIdentity.delete($('view').value);seatKey='';render();capture()}}
+function previewInsets(){
+ const body=$('preview').contentDocument.body
+ body.style.setProperty('--sheet-space',($('seatCard').hidden?0:$('seatCard').offsetHeight+12)+'px')
+ body.style.setProperty('--top-space',($('seatHud').offsetHeight+24)+'px')
+}
+new ResizeObserver(previewInsets).observe($('seatCard'))
+new ResizeObserver(previewInsets).observe($('seatHud'))
 let locKey='',pvKey='',lastUi='',lastTarget='',notice='',noticeUntil=0
 function flash(text){notice=text;noticeUntil=Date.now()+4200;$('maptip').textContent=text}
 function viewPoint(p,zoom=16){map.setView(p,zoom,{animate:false})}
-map.on('moveend',()=>preview.setView(map.getCenter(),map.getZoom(),{animate:false}))
+map.on('moveend',()=>{const c=map.getCenter();preview.setView([c.lat,c.lng],map.getZoom(),{animate:false})})
 function points(){let a=Object.entries(pts).map(([k,p])=>[k,labels[k],p]);if(s.pin)a.push(['pin',labels.pin,s.pin]);if(s.job==='cargo'&&s.cargo<5&&!s.result)a.push(['cargo','貨運站 '+(s.cargo+1),cargo[s.cargo]]);return a}
-function target(layer,p,n){L.circle(p,{radius:45,weight:1,color:'#647567',fillOpacity:.05,interactive:false}).addTo(layer);L.marker(p,{interactive:false,icon:L.divIcon({className:'tileicon',iconSize:[8,8]})}).bindTooltip(n,{permanent:true,direction:'bottom',className:'target',offset:[0,3]}).addTo(layer)}
+function target(layer,p,n,leaflet=L){leaflet.circle(p,{radius:45,weight:1,color:'#555',fillOpacity:.04,interactive:false}).addTo(layer);leaflet.marker(p,{interactive:false,icon:leaflet.divIcon({className:'sq',iconSize:[8,8]})}).bindTooltip(n,{permanent:true,direction:'top'}).addTo(layer)}
 function playerColor(r){return r==='worker'&&s.passed?color.driver:color[r]}
-function playerTargets(v,list){
- return list.filter(([k])=>(['boy','worker'].includes(v)&&k==='meet'&&s.met.length<2)||(k==='gap'&&v==='worker'&&['pair','split'].includes(s.route)&&!s.inside.boy)||(k==='pin'&&['worker','boy'].includes(v)&&!s.reunited)||(k==='cargo'&&v==='driver')||(k==='gate'&&((v==='worker'&&s.route==='split'&&!s.inside.worker)||(v==='driver'&&s.route==='taxi'&&!s.inside.boy)))||(v==='boy'&&s.inside.boy&&k===(s.port?'hk':'port')))
+function playerTargets(r){
+ if(!s.ready)return []
+ if(s.phase==='setup')return [[starts[r],start[r]]]
+ if(s.end)return []
+ const g=s,targets=[]
+ if((['boy','worker'].includes(r)&&!g.met.includes(r))||(g.route==='taxi'&&!g.inside.boy&&g.board.length<3&&r!=='guard'))targets.push([pts.meet,labels.meet])
+ if(r==='worker'&&['pair','split'].includes(g.route)&&!g.inside.boy)targets.push([pts.gap,labels.gap])
+ if(g.pin&&['boy','worker'].includes(r)&&!g.reunited)targets.push([g.pin,labels.pin])
+ if((g.route==='taxi'&&g.board.length===3&&!g.inside.boy&&r==='driver')||(g.route==='split'&&!g.inside.worker&&r==='worker'))targets.push([pts.gate,labels.gate])
+ if(r==='driver'&&g.job==='cargo'&&g.cargo<5&&!g.result)targets.push([cargo[g.cargo],'貨運檢查站'])
+ if(r==='driver'&&g.job==='taxi'&&g.inside.boy&&!g.port)targets.push([pts.port,labels.port])
+ if(r==='boy'&&g.inside.boy)targets.push(g.port?[pts.hk,labels.hk]:[pts.port,labels.port])
+ return targets
 }
+function playerActors(role){return roles.filter(r=>s.ready&&(role==='admin'||r===role||s.phase!=='setup'&&visible(s,role,r)))}
 function draw(){
  const list=points(),tk=JSON.stringify(list)
  if(tk!==lastTarget){sites.clearLayers();for(const [,n,p] of list)target(sites,p,n);let selected=$('goto').value;sel($('goto'),[['','查看地點…'],['all','全員範圍'],...list.map(([k,n])=>[k,n])]);$('goto').value=selected;lastTarget=tk}
@@ -48,11 +84,11 @@ function draw(){
  const m=players[k];if(!busy)m.setLatLng(s.pos[k]);m.getElement().style.background=playerColor(k)
  m.getElement().style.pointerEvents=(!s.port&&s.passengers.includes(k))?'none':'';m.setZIndexOffset(k==='driver'&&s.passengers.length?600:0);if(s.end||(!s.port&&s.passengers.includes(k)))m.dragging.disable();else m.dragging.enable()
  }
- const v=$('view').value;let seen=roles.filter(r=>s.ready&&visible(s,v,r))
- let allowed=playerTargets(v,list)
+ const v=$('view').value;let seen=playerActors(v)
+ let allowed=playerTargets(v)
  let sig=JSON.stringify([v,seen.map(k=>[k,s.pos[k],playerColor(k)]),allowed])
- if(sig!==pvKey){miniLayer.clearLayers();miniSites.clearLayers();for(const [,n,p] of allowed)target(miniSites,p,n)
- for(const k of seen){let m=L.circleMarker(s.pos[k],{color:k===v?'white':playerColor(k),weight:2,radius:7,fillColor:playerColor(k),fillOpacity:1}).addTo(miniLayer);if(k===v)m.bindTooltip('我',{permanent:true,direction:'top',className:'tag'})}pvKey=sig}
+ if(sig!==pvKey){miniLayer.clearLayers();miniSites.clearLayers();for(const [p,n] of allowed)target(miniSites,p,n,PL)
+ for(const k of seen){let m=PL.circleMarker(s.pos[k],{color:k===v?'white':playerColor(k),weight:2.5,radius:k===v?8:6,fillColor:playerColor(k),fillOpacity:1,interactive:k===v}).addTo(miniLayer);if(k===v)m.bindTooltip('我')}pvKey=sig}
  $('pvstatus').textContent='可見 '+seen.length+' 個定位點'
 }
 function place(k,to,method='放置'){
@@ -93,7 +129,7 @@ function decisionGuide(id,role){
 }
 function hint(role){
  const g=s,r=role;
-  if(paused)return '遊戲已暫停 · 等候管理員繼續'
+  if(paused&&!s.end)return '遊戲已暫停 · 等候管理員繼續'
   if(s.end){
    if(s.end==='男孩成功抵港')return '主線結束 · 男孩成功抵港'
    if(s.end==='時間耗盡')return '時間已到，男孩未能在限時內抵港。'
@@ -136,10 +172,11 @@ function hint(role){
   if(role==='worker'&&g.lastPickup?.includes('boy')&&g.passengers.includes('boy'))return '男孩已交由司機接應，你留在車外。'
   return role==='boy'?'前往福田口岸交付區':'現場接應老鄉，或分頭掩護。'
 }
-function modal(title,body,fn,photo=false,show=false){$('ctitle').textContent=title;$('ctext').textContent=body;$('photoBox').hidden=!photo;$('photo').value='';$('evidence').hidden=!show||!s.evidence;if(show&&s.evidence)$('evidence').src=s.evidence;callback=fn;$('confirm').showModal()}
-function run(r,id,manual=true){if(closed||(!manual&&paused))return;if(id==='pin'){picking='pin';render();return}
+let activeDecision=null
+function modal(title,body,fn,photo=false,show=false,role=null,button='確認'){$('ctitle').textContent=title;$('ctext').textContent=body;$('photoBox').hidden=!photo;$('photo').value='';$('evidence').hidden=!show||!s.evidence;if(show&&s.evidence)$('evidence').src=s.evidence;callback=fn;$('proceed').textContent=button;activeDecision=role?{role,title,body,button}:null;$('confirm').showModal();if(activeDecision)capture('')}
+function run(r,id,manual=true,fromSeat=false){if(closed||(!manual&&paused))return;if(id==='pin'){picking='pin';flash('點選上方全員地圖，約定關內再會點');render();$('atlas').scrollIntoView({block:'nearest'});return}
  const perform=()=>{if(closed)return;const title=options(s,manual).find(o=>o.r===r&&o.id===id)?.title;let b=structuredClone(s);if(act(s,r,id,manual)){history.push(b);if(history.length>28)history.shift();if(id==='pair')$('pair').checked=true;if(id==='ready')map.fitBounds(Object.values(s.pos),{padding:[32,32]});if(id==='begin')viewPoint(pts.meet,16);if(id==='ready'||id==='begin')lastUi='';if(id==='begin'&&!gameStart)gameStart=Date.now();save();capture((names[r]||'管理員')+'選擇「'+title+'」',r);render()}}
- if(['caught','approve','review'].includes(id)){modal(id==='review'?'提交抓捕復核':'確認現場抓獲',id==='review'?'可附現場照片，由管理員處理。':'確認聯防已在可追捕區域現場抓到男孩。',async()=>{let f=$('photo').files[0];let src=null;if(id==='review'&&f){const bm=await createImageBitmap(f);let c=document.createElement('canvas');c.width=Math.min(640,bm.width);c.height=bm.height*c.width/bm.width;c.getContext('2d').drawImage(bm,0,0,c.width,c.height);src=c.toDataURL('image/jpeg',.65);bm.close()}perform();if(id==='review'){s.evidence=src;save()}},id==='review',id==='approve');return}
+ if(['caught','approve','review'].includes(id)){modal(id==='review'?'提交抓捕復核':'確認現場抓獲',id==='review'?'可附現場照片，由管理員處理。':'確認聯防已在可追捕區域現場抓到男孩。',async()=>{let f=$('photo').files[0];let src=null;if(id==='review'&&f){const bm=await createImageBitmap(f);let c=document.createElement('canvas');c.width=Math.min(640,bm.width);c.height=bm.height*c.width/bm.width;c.getContext('2d').drawImage(bm,0,0,c.width,c.height);src=c.toDataURL('image/jpeg',.65);bm.close()}perform();if(id==='review'){s.evidence=src;save()}},id==='review',id==='approve',fromSeat?r:null,id==='review'?'提交復核申請':'確認已抓獲');return}
  perform()
 }
 for(const meters of [6,5,4]){
@@ -149,39 +186,62 @@ for(const meters of [6,5,4]){
 }
 let seatKey='',forcedSeat=''
 const knownIdentity=new Set()
-function renderSeat(v,normal){
- const actions=(paused?[]:forcedSeat===v?options(s,true):normal).filter(o=>o.r===v&&o.ok)
- const key=JSON.stringify([v,hint(v),s.ready,paused,s.cash[v],forcedSeat,actions.map(o=>[o.id,o.title]),knownIdentity.has(v)])
+function playerInfo(role){
+ const family=['boy','worker'].includes(role)
+ return [s.cash[role]!=null?s.cash[role]+' 元':'',family&&s.injured?'男孩受傷':'',
+  family&&s.inside.boy?(s.on?'庇護中 ':'庇護可用 ')+fmt(s.cover):'',
+  role==='driver'?s.result:'',role==='guard'?s.inspectResult:''].filter(Boolean)
+}
+function playerChoices(role,manual=false){
+ if(!s.ready||s.end||paused&&!manual)return []
+ return options(s,manual).filter(o=>o.r===role&&o.ok)
+}
+function seatActions(role,actions){return role==='driver'&&s.bribe&&!s.end&&!paused?actions.filter(o=>['bribe','hide'].includes(o.id)):actions}
+function seatPrompt(role,actions,identity){
+ const bribe=role==='driver'&&!s.end&&!paused&&s.bribe
+ const delivery=role==='boy'&&s.port&&!s.end&&!paused
+ const title=identity?'你是'+titles[role]:s.end?'本局結束':bribe?'聯防提出 50 元賄賂':delivery?'已抵達交付區，追捕結束':titles[role]+' · 當前任務'
+ const body=identity?identityCards[role]:bribe?'聯防要求你承認載客。收下 50 元，男孩會失去司機庇護；拒絕，則繼續守約送他到交付區。':delivery?'請繼續前往地圖上的「抵港確認區」。抵達後才算通關，倒數仍在繼續。':hint(role)
+ const buttons=identity?[s.phase==='setup'?'我知道了，查看起點':'查看當前任務']:seatActions(role,actions).map(o=>o.id==='review'?'現場復核':o.title)
+ if(!identity&&delivery)buttons.push('查看抵港確認區')
+ if(!identity&&s.end)buttons.push('查看結算')
+ return {title,body,buttons,bribe,priority:actions.some(o=>['bribe','take','yes','board','ride','pay','gift','charge','cover'].includes(o.id))}
+}
+function renderSeat(v){
+ const actions=playerChoices(v,forcedSeat===v),identity=s.ready&&!s.end&&!knownIdentity.has(v)
+ const prompt=seatPrompt(v,actions,identity)
+ $('pvLocate').disabled=!s.ready;$('pvIdentity').disabled=!s.ready||!!s.end; $('seatClock').textContent=s.end?'已結算':s.phase==='setup'?'等待開局':fmt(7200-s.sec)+(paused?' · 已暫停':'')
+ $('seatIdentity').textContent=titles[v];$('seatIdentity').style.setProperty('--role',playerColor(v))
+ $('seatMeta').textContent=playerInfo(v).join('　')
+ $('pvactions').textContent=s.ready?titles[v]+' · '+playerInfo(v).join('　'):'等待四人就位'
+ const key=JSON.stringify([v,prompt,s.ready,forcedSeat])
  if(key===seatKey)return
  seatKey=key
- const identity=s.ready&&!s.end&&!knownIdentity.has(v)
- const title=identity?'你是'+names[v]:s.end?'本局結束':v==='driver'&&s.bribe?'聯防提出 50 元賄賂':v==='boy'&&s.port?'已抵達交付區':names[v]+' · 當前任務'
- const copy=identity?identityCards[v]:v==='driver'&&s.bribe?'聯防要求你承認載客。收下 50 元，男孩會失去司機庇護；拒絕，則繼續守約送他到交付區。':hint(v)
- $('seatTitle').textContent=title;$('seatText').textContent=copy
+ $('seatTitle').textContent=prompt.title;$('seatText').textContent=prompt.body
+ $('seatCard').classList.toggle('priority-choice',!identity&&prompt.priority)
  const box=$('seatButtons');box.replaceChildren()
  function button(text,fn){const b=document.createElement('button');b.textContent=text;b.onclick=fn;box.append(b)}
- if(identity){button('查看當前任務',()=>{knownIdentity.add(v);render()})}
+ if(identity){button(prompt.buttons[0],()=>{knownIdentity.add(v);seatKey='';capture('');render();focusPlayer()})}
  else{
-  for(const o of actions)button(o.title,()=>{
+  for(const o of seatActions(v,actions))button(o.id==='review'?'現場復核':o.title,()=>{
    const manual=forcedSeat===v
-   const apply=()=>{forcedSeat='';seatKey='';run(v,o.id,manual);render()}
+   const apply=()=>{forcedSeat='';seatKey='';run(v,o.id,manual,true);render()}
    const explain=decisionGuide(o.id,v)
-   if(explain)modal(o.title,explain,apply);else apply()
+   if(explain)modal(o.title,explain,apply,false,false,v,o.id==='cargo'?'選定貨運':o.title);else apply()
   })
-  if(v==='boy'&&s.port&&!s.end)button('查看抵港確認區',()=>viewPoint(pts.hk,17))
+  if(v==='boy'&&s.port&&!s.end&&!paused)button('查看抵港確認區',()=>preview.setView(pts.hk,17,{animate:false}))
   if(s.end)button('查看結算',()=>showResult(v))
  }
- $('seatCard').hidden=!s.ready
- $('pvactions').textContent=s.ready?names[v]+' · '+s.cash[v]+' 元':'等待四人就位'
+ $('seatCard').hidden=!s.ready;previewInsets()
 }
-$('seatClose').onclick=()=>{$('seatCard').hidden=true}
+$('seatClose').onclick=()=>{$('seatCard').hidden=true;previewInsets()}
 $('seatOpen').onclick=()=>{seatKey='';render()}
 function showResult(role,celebrate=false){
  ending.show(settlement(s,role),[['返回地圖',()=>ending.close()]],celebrate)
 }
 $('again').onclick=()=>showResult('boy',true)
 $('showEnding').onclick=()=>showResult('admin')
-$('pushSeat').onclick=()=>{forcedSeat=$('view').value;knownIdentity.add(forcedSeat);seatKey='';render();$('seatCard').scrollIntoView({block:'nearest'})}
+$('pushSeat').onclick=()=>{forcedSeat=$('view').value;knownIdentity.add(forcedSeat);seatKey='';render();capture();$('seatCard').scrollIntoView({block:'nearest'})}
 $('sendOffer').onclick=()=>{
  if(s.phase!=='play'||s.port||s.result||s.answered||s.bribe)return
  checkpoint();s.bribe=true;$('view').value='driver';knownIdentity.add('driver');forcedSeat='';save();capture('司機收到聯防的賄賂選擇','driver');render()
@@ -205,10 +265,10 @@ function render(){
  for(const b of $('distanceButtons').children)b.disabled=s.phase!=='play'
  $('meters').textContent='管理員可見 · 聯防與男孩相距 '+dist(s.pos.guard,s.pos.boy).toFixed(1)+' 米'
 
- $('sendOffer').disabled=s.phase!=='play'||s.port||!!s.result||s.answered||s.bribe;$('pushSeat').disabled=s.phase!=='play'||paused;
+ $('undoCatch').hidden=!(s.end==='五米內抓獲男孩'&&s.catchUndo);$('sendOffer').disabled=s.phase!=='play'||s.port||!!s.result||s.answered||s.bribe;$('pushSeat').disabled=s.phase!=='play'||paused;
  $('bribeNotice').hidden=!s.bribe||!!s.end
  const normal=options(s),opts=options(s,true),v=$('view').value,actor=$('actor').value;draw()
- $('clock').textContent=fmt(7200-s.sec);$('pause').disabled=s.phase!=='play';$('fast').disabled=s.phase!=='play';$('pause').textContent=paused?'繼續':'暫停';$('undo').disabled=!history.length;$('auto').checked=s.autoCatch;$('auto').disabled=!!s.end
+ $('clock').textContent=s.end?'已結算':fmt(7200-s.sec);$('timeLabel').textContent=s.end?'本局結果':paused?'已暫停':'剩餘時間';$('pause').disabled=s.phase!=='play';$('fast').disabled=s.phase!=='play';$('pause').textContent=paused?'繼續':'暫停';$('undo').disabled=!history.length;$('auto').checked=s.autoCatch;$('auto').disabled=!!s.end
  $('scene').textContent=s.end||({setup:s.ready?'全員已就位':'等待就位',play:paused?'已暫停':'進行中'})[s.phase]
  $('place').disabled=!s.ready||!!s.end;$('place').textContent=picking?'取消放置':'點圖放置'
  let canPair=s.met.length===2&&!s.passengers.length&&dist(s.pos.boy,s.pos.worker)<=45;$('pair').disabled=!canPair
@@ -222,7 +282,7 @@ function render(){
  for(const o of actions){let b=document.createElement('button');b.textContent=o.title+(r!=='admin'&&!normal.some(a=>a.r===r&&a.id===o.id&&a.ok)?'（手動觸發）':'');b.disabled=!o.ok;b.title=o.why;if(['begin','ready'].includes(o.id))b.className='primary';b.onclick=()=>run(r,o.id);el.querySelector('.actions').append(b)}
  el.querySelector('.why').textContent=[...new Set(actions.filter(o=>!o.ok).map(o=>o.why))].join(' · ');$('choices').append(el)}
  }
- renderSeat(v,normal)
+ renderSeat(v)
  if(v==='guard'&&s.phase==='play'&&s.recap?.reviews!=null&&s.recap.guardFirstFix==null&&visible(s,'guard','boy')){
   s.recap.guardFirstFix=s.sec
   save()
@@ -231,41 +291,53 @@ function render(){
 }
 $('proceed').onclick=async()=>{try{await callback?.();$('confirm').close()}catch{flash('照片無法讀取，請重新選擇或不附照片提交');$('confirm').close()}}
 $('cancel').onclick=()=>$('confirm').close()
+$('confirm').addEventListener('close',()=>{if(activeDecision){activeDecision=null;capture('')}})
 $('auto').onchange=()=>{checkpoint();s.autoCatch=$('auto').checked;tick(s,0);save();capture('管理員'+(s.autoCatch?'開啟':'關閉')+'五米自動抓捕');render()}
 $('pause').onclick=()=>{paused=!paused;save();capture(paused?'管理員暫停測試':'管理員繼續測試');render()}
 $('fast').onclick=()=>{checkpoint();tick(s,60);save();capture('管理員快進一分鐘');render()}
+$('undoCatch').onclick=()=>modal('撤銷自動抓捕，恢復遊戲',decisionGuide('undoAutoCatch','admin'),()=>{
+ checkpoint();Object.assign(s,s.catchUndo,{end:'',phase:'play',catchHold:true});delete s.catchUndo;paused=false;save();capture('管理員撤銷自動抓捕，恢復遊戲');render()
+})
 $('undo').onclick=()=>{if(history.length){s=history.pop();picking='';paused=s.phase==='play';lastUi='';lastGameLog=s.log[0];save();capture('管理員撤回一步');render()}}
 $('reset').onclick=()=>confirmClose(true)
 $('exitRoom').onclick=()=>confirmClose(false)
 $('archives').onclick=()=>library()
 $('pair').onchange=()=>capture('管理員'+($('pair').checked?'啟用':'取消')+'兩人同行')
 $('place').onclick=()=>{picking=picking?'':'place';render()}
-map.on('click',e=>{if(closed||!picking)return;let p=[e.latlng.lat,e.latlng.lng];if(picking==='pin'){const b=structuredClone(s);if(!setPin(s,p)){flash('請在二線關以內、交付區以北選點');return}history.push(b);save();capture('管理員代工人選定再會點','worker')}else place($('actor').value,p);picking='';render()})
-$('actor').onchange=render;$('view').onchange=()=>{forcedSeat='';seatKey='';render()};$('locate').onclick=()=>viewPoint(s.pos[$('actor').value])
+map.on('click',e=>{if(closed||!picking)return;map.closePopup();let p=[e.latlng.lat,e.latlng.lng];if(picking==='pin'){const b=structuredClone(s);if(!setPin(s,p)){flash('請在二線關以內、交付區以北選點');return}history.push(b);save();capture('管理員代工人選定再會點','worker')}else place($('actor').value,p);picking='';render()})
+$('actor').onchange=render;$('view').onchange=()=>{forcedSeat='';seatKey='';render();focusPlayer();capture()};$('locate').onclick=()=>viewPoint(s.pos[$('actor').value])
 $('goto').onchange=()=>{const id=$('goto').value;if(id==='all')map.fitBounds(Object.values(s.pos),{padding:[35,35]});else{const p=points().find(([k])=>k===id);if(p)viewPoint(p[2],id==='gap'||id==='gate'?17:16)}$('goto').value=''}
 function startClock(){
  clearInterval(clockTimer)
  clockTimer=setInterval(()=>{if(closed)return
-   if(!busy&&s.phase==='play'&&!paused&&!$('confirm').open&&!$('roomFlow').open){
+   if(!busy&&s.phase==='play'&&!paused){
      tick(s,1);capture();if(s.sec%5===0||s.end)save()
    }
    if(!busy)render()
  },1000)
 }
-preview.setView(map.getCenter(),map.getZoom())
+{const c=map.getCenter();preview.setView([c.lat,c.lng],map.getZoom(),{animate:false})}
 
 const latestKey='second-line-solo-current-replay'
 function projection(role,when,available){
  const admin=role==='admin'
- const actors=roles.filter(r=>s.ready&&visible(s,role,r)).map(r=>{
+ const actors=playerActors(role).map(r=>{
    const p=[...s.pos[r]],old=lastActors[r]
    if(!old||old.p[0]!==p[0]||old.p[1]!==p[1])lastActors[r]={p,time:when}
-   return {...lastActors[r],own:r===role,color:playerColor(r),acc:0,label:admin?names[r]:r===role?'我':''}
+   return {...lastActors[r],own:r===role,color:playerColor(r),acc:0,label:admin?titles[r]:r===role?'我':''}
  })
- const targets=(admin?points():playerTargets(role,points())).map(([,label,p])=>[[...p],label])
+ const targets=admin?points().map(([,label,p])=>[[...p],label]):playerTargets(role)
  const task=admin?(s.end||(s.phase==='setup'?(s.ready?'四人已就位':'等待四人就位'):paused?'測試已暫停':'測試進行中')):hint(role)
- return {actors,targets,task,settlement:settlement(s,role),
-  victoryAt:role==='boy'&&s.end==='男孩成功抵港'?endingAt:undefined,actions:available.filter(o=>o.r===role&&o.ok).map(o=>[o.id,o.title])}
+ const choices=admin?available.filter(o=>o.r===role&&o.ok):playerChoices(role)
+ const info=admin?[]:playerInfo(role)
+ let screen
+ if(!admin&&s.ready&&!s.end){
+  const prompt=seatPrompt(role,forcedSeat===role?playerChoices(role,true):choices,!knownIdentity.has(role)&&(s.phase==='setup'||role===$('view').value))
+  screen={title:prompt.title,body:[prompt.body,...info].join('\n'),buttons:prompt.buttons,clock:s.phase==='setup'?'等待開局':fmt(7200-s.sec),running:s.phase==='play'&&!paused}
+  if(activeDecision?.role===role)screen={title:activeDecision.title,body:activeDecision.body,buttons:[activeDecision.button,'取消'],clock:'',running:false}
+ }
+ return {actors,targets,task,info,screen,settlement:settlement(s,role),
+  victoryAt:role==='boy'&&s.end==='男孩成功抵港'?endingAt:undefined,actions:choices.map(o=>[o.id,o.title])}
 }
 function storageError(message){
  $('storageWarning').textContent=message;$('storageWarning').hidden=!message
@@ -287,7 +359,7 @@ function scheduleWrite(){
 }
 function capture(label,actor='admin'){
  if(closed||!archive)return
- const t=Date.now(),views={},events=[],available=options(s)
+ const t=Date.now(),views={},events=[],available=paused?[]:options(s)
  if(!s.end)endingAt=null
  if(s.end&&endingAt==null){
   endingAt=t
@@ -302,8 +374,9 @@ function capture(label,actor='admin'){
    lastGameLog=s.log[0]
  }
  for(const r of ['admin',...roles]){
-   const current=projection(r,t,available),old=lastViews[r],signature=JSON.stringify(current)
-   if(old?.signature===signature)continue
+   const current=projection(r,t,available),old=lastViews[r]
+   const signature=JSON.stringify(current, (key,value)=>key==='clock'&&current.screen?.running?'':value).replace(/(庇護中 )\d+:\d+/g,'$1計時')
+   if(old?.signature===signature&&!label)continue
    if(old&&r!=='admin'){
      const previousIds=new Set(old.current.actions.map(([id])=>id))
      const added=current.actions.filter(([id])=>!previousIds.has(id))
@@ -337,7 +410,7 @@ function enterGame(){
 async function startFresh(){
  archive=await createArchive()
  localStorage.setItem(latestKey,archive.code)
- s=fresh();knownIdentity.clear();seatKey='';forcedSeat='';shownEndings.clear();endingAt=null;gameStart=null;history=[];paused=false;picking='';lastViews={};lastActors={};lastGameLog=null
+ s=fresh();knownIdentity.clear();activeDecision=null;seatKey='';forcedSeat='';shownEndings.clear();endingAt=null;gameStart=null;history=[];paused=false;picking='';lastViews={};lastActors={};lastGameLog=null
  pending=[];lastUi='';$('pair').checked=false
  save();enterGame();capture('建立單人測試')
 }

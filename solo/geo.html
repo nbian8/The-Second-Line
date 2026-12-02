@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#fafafa"><meta name="referrer" content="strict-origin-when-cross-origin">
+<title>1994 深圳街道簡圖 · SPECIAL ZONE</title>
+<link rel="stylesheet" href="./vendor/leaflet/leaflet.css"><link rel="stylesheet" href="./style.css?v=3"><link rel="stylesheet" href="./geo.css?v=14">
+<script defer src="./vendor/leaflet/leaflet.min.js"></script><script defer src="./walk-network.js?v=8"></script><script defer src="./landscape.js?v=11"></script><script defer src="./history.js?v=11"></script><script defer src="./relief.js?v=8"></script><script defer src="./walk.js?v=15"></script><script defer src="./live-map.js?v=4"></script><script defer src="./atlas-context.js?v=2"></script><script defer src="./geo.js?v=17"></script>
+<link rel="stylesheet" href="./controls.css?v=2"><link rel="stylesheet" href="./director-map.css?v=1"></head><body class="geo">
+<header><a href="./index.html">‹ 返回入口</a><h1>1994 深圳街道簡圖</h1><button id="about" aria-label="查看地圖說明">說明</button></header>
+<main id="map" aria-label="深圳歷史地名與現地步行地圖"></main>
+<section class="map-panel" aria-label="地圖操作">
+<div class="layer-switch" role="group" aria-label="底圖"><button id="simple" aria-pressed="true">1994 簡圖</button><button id="street" aria-pressed="false">今日街圖</button></div>
+<div class="map-readout"><div class="boundary-key"><span><i class="second-swatch"></i>二線關</span><span><i class="port-swatch"></i>深港分界</span></div><div id="walk-key"><span><i class="road-line"></i>舊街道</span><span class="detail"><i class="walk-line"></i>現地步行</span></div><p id="state" role="status"></p></div>
+<div class="actions"><label class="area-picker"><span class="sr-only">查看區域</span><select id="area"><option value="" hidden>查看區域</option><option value="port">皇崗村與交付點</option><option value="center">深南大道</option><option value="pass">梅林關</option><option value="reservoir">梅林水庫</option><option value="all">遊戲區域全覽</option></select></label><button id="locate" class="primary">我的位置</button></div>
+</section>
+<dialog id="info"><h2>讀圖說明</h2>
+<p>宋體大字標出村落、山水和口岸，街名沿路排印。點地名可以讀到它在 1994 年的來歷。舊街線沿現地道路概繪，二線關沿巡邏道遺跡繪制，缺失段按歷史走向概繪。1994 簡圖在落馬洲河套沿舊河道一側示意深港分界，今日街圖顯示現行界線。示意線僅供讀圖。</p>
+<p>梅林山地用淺色等高線表示坡勢，等高距隨放大由 100 米細化至 25 米。短虛線為現地山徑。放大到街口，深色細線標出現地步行通道。淺灰建築輪廓和支路用於今天的現場辨向；1994 年地名另行標注。點路段可查看數據中收錄的今名。交付點位於今天的福田口岸查驗區外。</p>
+<details><summary>史料與地圖數據</summary><ul>
+<li><a href="https://www.szdag.gov.cn/dawh/tqssn/content/post_930259.html" target="_blank" rel="noopener">深圳市檔案館 · 深南大道沿革</a></li>
+<li><a href="https://pnr.sz.gov.cn/attachment/1/1560/1560170/10537367.pdf" target="_blank" rel="noopener">深圳市標準地名詞典 · 城市道路</a></li>
+<li><a href="https://pnr.sz.gov.cn/attachment/1/1285/1285348/10537364.pdf" target="_blank" rel="noopener">深圳市地名志 · 皇崗村與梅林水庫</a></li>
+<li><a href="https://www.gov.cn/zhengce/pdfFile/1994_PDF.pdf" target="_blank" rel="noopener">國函〔1994〕23號 · 梅林檢查站編制</a></li>
+<li><a href="https://cgj.sz.gov.cn/xsmh/szlh/lhhd/content/post_2025773.html" target="_blank" rel="noopener">深圳市城管局 · 梅林二線巡邏道</a></li>
+<li><a href="https://ka.sz.gov.cn/ztzl/hgkacj/index.html" target="_blank" rel="noopener">深圳市口岸辦 · 皇崗口岸沿革</a></li>
+<li><a href="https://www.tpb.gov.hk/en/uploads/TPB/general/S_LMCL_1_Appendix.pdf" target="_blank" rel="noopener">香港城市規劃委員會 · 落馬洲河套與舊河道</a></li>
+<li><a href="./walk-data.txt">地形、現地道路與水系 · 數據來源</a></li></ul></details>
+<button id="closeInfo">關閉</button></dialog></body></html>
