@@ -1,34 +1,131 @@
-*{box-sizing:border-box}body{margin:0;background:#f3f2ed;color:#212823;font:14px system-ui,"PingFang SC",sans-serif}header{min-height:76px;background:#233a30;color:#fff;display:flex;align-items:center;gap:30px;padding:12px 3.2%}.brand{display:flex;align-items:baseline;gap:16px;flex:1}.brand b{font:700 33px Georgia,"Songti SC",serif;letter-spacing:4px}.brand span{font-size:13px;color:#dedfd5}.time{display:grid;line-height:1.1}.time small{font-size:10px;color:#d5dfd8}.time strong{font:600 25px ui-monospace,monospace;font-variant-numeric:tabular-nums}.tools{display:flex;gap:5px}button,select{font:inherit;color:inherit;background:#fff;border:1px solid #d1d5cd;border-radius:5px;padding:7px 10px;cursor:pointer}button:disabled{cursor:default;opacity:.45}button:not(:disabled):hover{border-color:#66816a;background:#eff4ee}.tools button{background:transparent;color:#fff;border-color:#617568;font-size:12px}.tools button:not(:disabled):hover{background:#355144}main{max-width:1700px;padding:20px 2.5%;margin:auto;display:grid;grid-template-columns:minmax(0,1.8fr) minmax(310px,1fr);gap:18px}.stage,aside{background:#fff;border:1px solid #d7dbd4;border-radius:9px;overflow:hidden;min-width:0;align-self:start}.maphead,.previewhead,.asidehead,.movebar{display:flex;align-items:center;gap:10px;padding:10px 16px;min-height:50px}h1,h2{font-weight:680;margin:0}h1{font-size:18px}h2{font-size:15px}.maphead select,.asidehead label{margin-left:auto}.maphead span,.previewhead span,#summary,.why,.hint{font-size:12px;color:#5c6860}.mapwrap{position:relative}#atlas{height:clamp(340px,54vh,650px)}#preview{height:210px}.leaflet-container{background:#f0f0ea;font-family:inherit}.movebar,.previewhead{border-top:1px solid #d9ddd6}.movebar{flex-wrap:wrap}.movebar label,.asidehead label{font-size:12px}.movebar button,select{font-size:12px}.previewhead{background:#f6f7f2}#pvactions{padding:9px 14px;font-size:12px;color:#4e5e52}#maptip{position:absolute;bottom:19px;left:50%;transform:translateX(-50%);z-index:600;background:#263b31ed;color:white;box-shadow:0 3px 12px #0002;padding:6px 12px;border-radius:4px;text-align:center;font-size:12px;pointer-events:none;max-width:90%;width:max-content}.asidehead{border-bottom:1px solid #ddd}#summary{background:#f7f8f4;padding:12px 16px;line-height:1.7}.card{padding:11px 15px;border-top:1px solid #e1e4dc}.card h3{display:flex;align-items:center;gap:8px;margin:0 0 6px;font-size:14px}.card small{font:12px ui-monospace,monospace;margin-left:auto}.dot{width:10px;height:10px;border-radius:50%;display:inline-block}.actions{display:flex;gap:5px;flex-wrap:wrap}.actions button{font-size:12px}.why,.hint{margin:5px 0}.primary,.primary:not(:disabled):hover{background:#284936;color:white}.mapactor{border-radius:50%;border:3px solid white;box-shadow:0 0 0 1px #515953,0 2px 5px #0004}.tag,.target{background:#fffffff2;border:1px solid #c2c9bf;box-shadow:none;font-size:11px;padding:2px 5px}.target{font-size:10px}.tileicon{border:1.5px solid #5c685d;background:white}.street-letters{position:absolute;white-space:nowrap;font-size:10px;color:#666}.walk-label{pointer-events:none}.place-name,.historic-name{white-space:nowrap}details{padding:12px 16px;border-top:1px solid #ddd}summary{font-weight:650;cursor:pointer}ol{padding:0;list-style:none;max-height:180px;overflow:auto;font-size:12px}li{display:flex;gap:12px;margin:6px 0}li time{color:#64736b}dialog{width:min(400px,92vw);border:1px solid #b8c2b9;border-radius:8px;padding:23px}dialog::backdrop{background:#16231b66}dialog p{line-height:1.7}dialog footer{display:flex;justify-content:end;gap:8px;margin-top:18px}dialog img{max-width:100%;max-height:220px}#photo{max-width:100%}input{accent-color:#37503e}button:focus-visible,select:focus-visible{outline:3px solid #749f83}.leaflet-tooltip{pointer-events:none}@media(max-width:800px){header{gap:12px;flex-wrap:wrap}.tools{width:100%}.brand b{font-size:26px}main{display:flex;flex-direction:column;padding:8px;gap:8px}.stage,aside{width:100%}#atlas{height:42vh}#preview{height:155px}.maphead,.movebar,.previewhead{padding:8px;gap:6px}.maphead span{font-size:10px}.movebar{min-height:40px}.brand{gap:10px}}
+/* The rehearsal uses the same neutral paper, ink and control palette as the live game. */
+:root {
+  color-scheme: light;
+  --ui-paper: #f7f7f7;
+  --ui-surface: #fff;
+  --ui-ink: #202020;
+  --ui-muted: #585858;
+  --ui-edge: #c7c7c7;
+  --ui-float: rgba(255,255,255,.97);
+  --ui-shadow: 0 3px 14px rgba(0,0,0,.09);
+  --rule: #e0e0e0;
+  --quiet: #f4f4f4;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--ui-paper); color: var(--ui-ink); font: 14px/1.45 system-ui,"PingFang SC","Microsoft YaHei",sans-serif; }
+[hidden] { display: none !important; }
+header {
+  min-height: 68px; display: flex; align-items: center; gap: 26px;
+  padding: 10px 2.5%; background: var(--ui-surface); color: var(--ui-ink);
+  border-bottom: 1px solid var(--ui-edge);
+}
+.brand { display: flex; align-items: baseline; gap: 14px; flex: 1 1 auto; }
+.brand b { font: 700 26px Georgia,"Songti TC",serif; letter-spacing: .08em; white-space: nowrap; }
+.brand span { font-size: 13px; color: var(--ui-muted); white-space: nowrap; }
+.time { display: grid; gap: 3px; line-height: 1.1; flex: none; }
+.time small { font-size: 11px; color: var(--ui-muted); }
+.time strong { font: 700 25px/1.12 ui-monospace,monospace; font-variant-numeric: tabular-nums; letter-spacing: -.035em; }
+.tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+button,select {
+  font: inherit; color: var(--ui-ink); background: var(--ui-surface);
+  border: 1px solid var(--ui-edge); border-radius: 8px; padding: 8px 12px; min-height: 36px; cursor: pointer;
+}
+button { appearance: none; -webkit-appearance: none; font-weight: 600; line-height: 1.3; }
+button:not(:disabled):hover { background: #ededed; border-color: #a0a0a0; }
+button:active:not(:disabled) { filter: brightness(.94); }
+button:disabled { cursor: default; opacity: .45; }
+.tools button { font-size: 12px; }
+button.primary,button.primary:not(:disabled):hover { background: var(--ui-ink); color: white; border-color: var(--ui-ink); }
+main { max-width: 1700px; padding: 18px 2.5%; margin: auto; display: grid; grid-template-columns: minmax(0,1.8fr) minmax(310px,1fr); gap: 16px; }
+.stage,aside { background: var(--ui-surface); border: 1px solid var(--ui-edge); border-radius: 12px; overflow: hidden; min-width: 0; align-self: start; }
+.maphead,.previewhead,.asidehead,.movebar { display: flex; align-items: center; gap: 10px; padding: 10px 16px; min-height: 50px; }
+h1,h2 { font-weight: 680; margin: 0; }
+h1 { font-size: 18px; }
+h2 { font-size: 15px; }
+.maphead select,.asidehead label { margin-left: auto; }
+.maphead span,.previewhead span,#summary,.why,.hint { font-size: 12px; color: var(--ui-muted); }
+.maphead,.previewhead,.movebar { flex-wrap: wrap; }
+.maphead,.previewhead { border-bottom: 1px solid var(--rule); }
+.movebar,.previewhead { border-top: 1px solid var(--rule); }
+.movebar label,.asidehead label { font-size: 12px; }
+.movebar button,select,.maphead button,.previewhead button { font-size: 12px; }
+.previewhead { background: var(--quiet); }
+.mapwrap { position: relative; }
+#atlas,#preview { display: block; width: 100%; border: 0; background: #fafafa; }
+#atlas { height: clamp(340px,54vh,650px); }
+#pvactions { padding: 9px 14px; font-size: 12px; color: var(--ui-muted); }
+#maptip { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); z-index: 600; background: #252525ed; color: white; box-shadow: var(--ui-shadow); padding: 6px 12px; border-radius: 6px; text-align: center; font-size: 12px; pointer-events: none; max-width: 90%; width: max-content; }
+#maptip:empty { display: none; }
+.asidehead { border-bottom: 1px solid var(--rule); }
+#summary { background: var(--quiet); padding: 12px 16px; line-height: 1.7; }
+.card { padding: 12px 16px; border-top: 1px solid var(--rule); }
+.card h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-size: 14px; }
+.card small { font: 12px ui-monospace,monospace; margin-left: auto; }
+.dot { width: 10px; height: 10px; flex: none; border-radius: 50%; display: inline-block; }
+.actions { display: flex; gap: 6px; flex-wrap: wrap; }
+aside > .actions { padding: 12px 16px; border-top: 1px solid var(--rule); }
+.actions button { font-size: 12px; }
+.why,.hint { margin: 5px 0; }
+details { padding: 12px 16px; border-top: 1px solid var(--rule); }
+summary { font-weight: 650; cursor: pointer; }
+ol { padding: 0; list-style: none; max-height: 180px; overflow: auto; font-size: 12px; }
+li { display: flex; gap: 12px; margin: 6px 0; }
+li time { color: var(--ui-muted); font-variant-numeric: tabular-nums; }
+dialog { width: min(400px,92vw); border: 1px solid var(--ui-edge); border-radius: 16px; padding: 23px; background: var(--ui-surface); color: var(--ui-ink); max-height: 85dvh; overflow: auto; box-shadow: var(--ui-shadow); }
+dialog::backdrop { background: #0006; }
+dialog h2 { font-size: 20px; }
+dialog p { line-height: 1.7; }
+dialog footer { display: flex; justify-content: end; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+dialog button { min-height: 44px; border-radius: 10px; }
+dialog img { max-width: 100%; max-height: 220px; }
+#photo { max-width: 100%; }
+input { accent-color: #202020; }
+button:focus-visible,select:focus-visible,summary:focus-visible { outline: 3px solid #747474; outline-offset: 2px; }
+#storageWarning { padding: 8px 3%; background: #fff1cc; color: #593914; }
+#roomFlow { width: min(500px,92vw); }
+#flowError:empty { display: none; }
+#flowError { color: #922f26; }
+#flowItems { display: grid; gap: 7px; max-height: 45vh; overflow: auto; }
+#flowItems button { text-align: left; }
+#roomFlow a { color: var(--ui-ink); }
 
-#storageWarning{padding:8px 3%;background:#fff1cc;color:#593914}
-#roomFlow{width:min(500px,92vw);max-height:85dvh}
-#roomFlow footer{flex-wrap:wrap}
-#flowError:empty{display:none}#flowError{color:#922f26}
-#flowItems{display:grid;gap:7px;max-height:45vh;overflow:auto}
-#flowItems button{text-align:left}
-#roomFlow a{color:#214f36}.tools{flex-wrap:wrap}
+/* Keep the live game's priority alert accent, not a decorative page colour. */
+#bribeNotice:not([hidden]) { position: sticky; top: 0; z-index: 600; display: grid; gap: 5px; padding: 10px 3%; background: #fff4d9; color: #582800; border-block: 3px solid #a64a08; }
+#bribeNotice strong { font-size: 1.15rem; }
 
-#bribeNotice:not([hidden]){position:sticky;top:0;z-index:600;display:grid;gap:5px;padding:10px 3%;background:#fff0ce;color:#572900;border-block:3px solid #a64a08}#bribeNotice strong{font-size:1.15rem}
+/* The player preview uses the live floating HUD and choice sheet. */
+.seat-stage { position: relative; height: clamp(430px,65vh,640px); background: #fafafa; }
+.seat-stage #preview { height: 100%; min-height: 210px; }
+#seatHud { position: absolute; top: 10px; left: 12px; padding: 8px 12px; display: grid; gap: 3px; background: var(--ui-float); border: 1px solid var(--ui-edge); border-radius: 12px; box-shadow: var(--ui-shadow); pointer-events: none; }
+#seatClock { font: 700 23px/1.1 ui-monospace,monospace; }
+#seatIdentity { color: #25282b; font-weight: 650; font-size: 14px; }
+#seatIdentity::before { content: ""; display: inline-block; width: 8px; height: 8px; background: var(--role,#666); border-radius: 50%; margin-right: 6px; }
+#seatCard { position: absolute; bottom: 8px; left: 8px; right: 8px; max-height: 58%; overflow: auto; z-index: 500; background: var(--ui-float); color: var(--ui-ink); padding: 12px 15px; border: 1px solid var(--ui-edge); border-radius: 16px; box-shadow: var(--ui-shadow); }
+#seatCard.priority-choice { border: 3px solid #a64a08; background: #fff4d9; }
+#seatMeta { font-weight: 650; margin: 0 42px 6px 0; font-size: 13px; }
+#seatCard h3,#seatCard p { margin: 0 0 7px; }
+#seatClose { float: right; }
+#seatButtons { display: flex; gap: 6px; flex-wrap: wrap; }
+#seatButtons button { min-height: 46px; border-radius: 10px; }
+#seatText { line-height: 1.55; }
+#seatOpen { margin: 8px 12px; }
 
-.seat-stage{position:relative;min-height:210px}.seat-stage #preview{min-height:210px;height:100%}
-#seatCard{position:absolute;bottom:8px;left:8px;right:8px;max-height:94%;overflow:auto;z-index:500;background:#fffdf6;color:#18231e;padding:12px 15px;border:1px solid #697b70;border-radius:8px;box-shadow:0 3px 15px #14251c24}
-#seatCard h3,#seatCard p{margin:0 0 7px}#seatClose{float:right}#seatButtons{display:flex;gap:6px;flex-wrap:wrap}#seatCard[hidden],#again[hidden]{display:none}
-
-/* The rehearsal retains its desktop controls, while the player preview follows the live HUD. */
-#atlas,#preview { display:block;width:100%;border:0;background:#fafafa; }
-#maptip { bottom:12px; }
-.maphead,.previewhead { flex-wrap:wrap; }
-.maphead button,.previewhead button { font-size:12px; }
-.seat-stage { height:clamp(430px,65vh,640px);background:#fafafa; }
-.seat-stage #preview { height:100%; }
-#seatHud { position:absolute;top:10px;left:12px;padding:8px 12px;display:grid;gap:3px;background:#fff;border:1px solid #c7c7c7;border-radius:12px;box-shadow:0 3px 14px #00000017;pointer-events:none; }
-#seatClock { font:700 23px/1.1 ui-monospace,monospace; }
-#seatIdentity { color:#25282b;font-weight:650;font-size:14px; }
-#seatIdentity::before { content:'';display:inline-block;width:8px;height:8px;background:var(--role,#666);border-radius:50%;margin-right:6px; }
-#seatCard { background:#fff; border:1px solid #c7c7c7;border-radius:16px;box-shadow:0 3px 14px #00000017;max-height:58%; }
-#seatCard.priority-choice { border:3px solid #a64a08;background:#fff4d9; }
-#seatMeta { font-weight:650;margin:0 42px 6px 0;font-size:13px; }
-#seatButtons button { min-height:42px;border-radius:10px; }
-#seatText { line-height:1.55; }
-#seatOpen { margin:8px 12px; }
-@media(max-width:800px){.seat-stage {height:clamp(430px,68vh,650px)}.previewhead {gap:6px}.maphead select{margin-left:0}}
+@media(max-width: 1050px) {
+  header { gap: 12px; flex-wrap: wrap; }
+  .tools { flex: 1 1 100%; }
+}
+@media(max-width: 800px) {
+  main { display: flex; flex-direction: column; padding: 8px; gap: 8px; }
+  header { padding: 10px 12px; }
+  .brand { gap: 8px; flex-wrap: wrap; }
+  .brand b { font-size: 24px; }
+  .brand span { font-size: 12px; }
+  .stage,aside { width: 100%; }
+  #atlas { height: max(280px,42vh); }
+  .maphead,.movebar,.previewhead { padding: 8px; gap: 6px; }
+  .maphead span { font-size: 10px; }
+  .maphead select { margin-left: 0; }
+  .movebar { min-height: 40px; }
+  button,select { min-height: 42px; }
+  .seat-stage { height: clamp(430px,68vh,650px); }
+}
