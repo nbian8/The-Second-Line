@@ -80,7 +80,7 @@ function draw(){
  marker.bindTooltip(names[k],{permanent:true,direction:['left','right','top','bottom'][i],className:'tag'})
  marker.on('dragstart',()=>{busy=true;$('actor').value=k})
  marker.on('dragend',()=>{busy=false;const p=marker.getLatLng();place(k,[p.lat,p.lng],'拖曳')})
- marker.on('click',()=>{$('actor').value=k;render()});players[k]=marker}
+ marker.on('click',()=>{if(picking){placeAt(s.pos[k]);return}$('actor').value=k;render()});players[k]=marker}
  const m=players[k];if(!busy)m.setLatLng(s.pos[k]);m.getElement().style.background=playerColor(k)
  m.getElement().style.pointerEvents=(!s.port&&s.passengers.includes(k))?'none':'';m.setZIndexOffset(k==='driver'&&s.passengers.length?600:0);if(s.end||(!s.port&&s.passengers.includes(k)))m.dragging.disable();else m.dragging.enable()
  }
@@ -175,7 +175,7 @@ function hint(role){
 let activeDecision=null
 function modal(title,body,fn,photo=false,show=false,role=null,button='確認'){$('ctitle').textContent=title;$('ctext').textContent=body;$('photoBox').hidden=!photo;$('photo').value='';$('evidence').hidden=!show||!s.evidence;if(show&&s.evidence)$('evidence').src=s.evidence;callback=fn;$('proceed').textContent=button;activeDecision=role?{role,title,body,button}:null;$('confirm').showModal();if(activeDecision)capture('')}
 function run(r,id,manual=true,fromSeat=false){if(closed||(!manual&&paused))return;if(id==='pin'){picking='pin';flash('點選上方全員地圖，約定關內再會點');render();$('atlas').scrollIntoView({block:'nearest'});return}
- const perform=()=>{if(closed)return;const title=options(s,manual).find(o=>o.r===r&&o.id===id)?.title;let b=structuredClone(s);if(act(s,r,id,manual)){history.push(b);if(history.length>28)history.shift();if(id==='pair')$('pair').checked=true;if(id==='ready')map.fitBounds(Object.values(s.pos),{padding:[32,32]});if(id==='begin')viewPoint(pts.meet,16);if(id==='ready'||id==='begin')lastUi='';if(id==='begin'&&!gameStart)gameStart=Date.now();save();capture((names[r]||'管理員')+'選擇「'+title+'」',r);render()}}
+ const perform=()=>{if(closed)return;const title=options(s,manual).find(o=>o.r===r&&o.id===id)?.title;let b=structuredClone(s);if(act(s,r,id,manual)){history.push(b);if(history.length>28)history.shift();if(id==='pair')$('pair').checked=true;if(id==='ready')map.fitBounds(Object.values(s.pos),{padding:[32,32],animate:false});if(id==='begin')viewPoint(pts.meet,16);if(id==='ready'||id==='begin')lastUi='';if(id==='begin'&&!gameStart)gameStart=Date.now();save();capture((names[r]||'管理員')+'選擇「'+title+'」',r);render()}}
  if(['caught','approve','review'].includes(id)){modal(id==='review'?'提交抓捕復核':'確認現場抓獲',id==='review'?'可附現場照片，由管理員處理。':'確認聯防已在可追捕區域現場抓到男孩。',async()=>{let f=$('photo').files[0];let src=null;if(id==='review'&&f){const bm=await createImageBitmap(f);let c=document.createElement('canvas');c.width=Math.min(640,bm.width);c.height=bm.height*c.width/bm.width;c.getContext('2d').drawImage(bm,0,0,c.width,c.height);src=c.toDataURL('image/jpeg',.65);bm.close()}perform();if(id==='review'){s.evidence=src;save()}},id==='review',id==='approve',fromSeat?r:null,id==='review'?'提交復核申請':'確認已抓獲');return}
  perform()
 }
@@ -304,9 +304,19 @@ $('exitRoom').onclick=()=>confirmClose(false)
 $('archives').onclick=()=>library()
 $('pair').onchange=()=>capture('管理員'+($('pair').checked?'啟用':'取消')+'兩人同行')
 $('place').onclick=()=>{picking=picking?'':'place';render()}
-map.on('click',e=>{if(closed||!picking)return;map.closePopup();let p=[e.latlng.lat,e.latlng.lng];if(picking==='pin'){const b=structuredClone(s);if(!setPin(s,p)){flash('請在二線關以內、交付區以北選點');return}history.push(b);save();capture('管理員代工人選定再會點','worker')}else place($('actor').value,p);picking='';render()})
+function placeAt(p){
+ if(closed||!picking)return
+ map.closePopup()
+ if(picking==='pin'){
+  const b=structuredClone(s)
+  if(!setPin(s,p)){flash('請在二線關以內、交付區以北選點');return}
+  history.push(b);save();capture('管理員代工人選定再會點','worker')
+ }else place($('actor').value,[...p])
+ picking='';render()
+}
+map.on('click',e=>placeAt([e.latlng.lat,e.latlng.lng]))
 $('actor').onchange=render;$('view').onchange=()=>{forcedSeat='';seatKey='';render();focusPlayer();capture()};$('locate').onclick=()=>viewPoint(s.pos[$('actor').value])
-$('goto').onchange=()=>{const id=$('goto').value;if(id==='all')map.fitBounds(Object.values(s.pos),{padding:[35,35]});else{const p=points().find(([k])=>k===id);if(p)viewPoint(p[2],id==='gap'||id==='gate'?17:16)}$('goto').value=''}
+$('goto').onchange=()=>{const id=$('goto').value;if(id==='all')map.fitBounds(Object.values(s.pos),{padding:[35,35],animate:false});else{const p=points().find(([k])=>k===id);if(p)viewPoint(p[2],id==='gap'||id==='gate'?17:16)}$('goto').value=''}
 function startClock(){
  clearInterval(clockTimer)
  clockTimer=setInterval(()=>{if(closed)return
