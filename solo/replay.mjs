@@ -1,0 +1,84 @@
+import {renderEnding,victoryDuration} from './ending.mjs?v=2'
+const el=id=>document.getElementById(id)
+const roles=['admin','boy','worker','driver','guard']
+const district=[[22.508,114.025],[22.609,114.078]]
+const map=L.map('map',{preferCanvas:true,minZoom:2,maxZoom:20}).fitBounds(district)
+map.attributionControl.setPrefix(false)
+map.attributionControl.addAttribution('© OpenStreetMap')
+createAtlasContext(district).addTo(map)
+for(const line of [secondLine,historicalPortLine])L.polyline(line,{color:'#728272',weight:2,dashArray:'6 4',interactive:false}).addTo(map)
+const symbols=L.layerGroup().addTo(map)
+new ResizeObserver(()=>map.invalidateSize({pan:false})).observe(el('map'))
+const clock=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Hong_Kong',hour12:false,hour:'2-digit',minute:'2-digit',second:'2-digit'})
+const pad=n=>String(n).padStart(2,'0')
+function elapsed(ms){let s=Math.max(0,Math.floor(ms/1000));return [Math.floor(s/3600),Math.floor(s/60)%60,s%60].map(pad).join(':')}
+function lastAt(arr,t){let lo=0,hi=arr.length;while(lo<hi){const mid=(lo+hi)>>>1;if(arr[mid].t<=t)lo=mid+1;else hi=mid}return lo-1}
+let data,views,events,position=0,playing=false,wall=0,lastPaint='',lastLog='',loadID=0,animation=0,isSolo=false
+const role=()=>el('role').value
+const validPoint=p=>Array.isArray(p)&&p.length===2&&Number.isFinite(p[0])&&Math.abs(p[0])<=90&&Number.isFinite(p[1])&&Math.abs(p[1])<=180
+function note(text){el('status').textContent=text}
+function stop(){cancelAnimationFrame(animation);playing=false;el('play').textContent='播放'}
+function load(record){
+ if(record?.format!=='second-line-replay-v1'||!Array.isArray(record.frames)||!Number.isFinite(record.archive?.start)||!Number.isFinite(record.archive?.end)||record.archive.end<record.archive.start)throw Error('回放檔格式或時間無效')
+ const projected={},logged={}
+ for(const r of roles){projected[r]=[];logged[r]=[]}
+ let prior=-Infinity
+ for(const frame of record.frames){
+  if(!Number.isFinite(frame.t)||frame.t<prior)throw Error('回放時間順序無效')
+  prior=frame.t
+  for(const r of roles){const v=frame.views?.[r];if(v)projected[r].push({t:frame.t,v})}
+  for(const e of frame.events||[])if(typeof e?.text==='string'&&Array.isArray(e.roles))for(const r of roles)if(e.roles.includes(r))logged[r].push({t:frame.t,text:e.text})
+ }
+ stop();isSolo=record.archive.mode==='solo'||(record.archive.players||[]).some(p=>typeof p==='string');views=projected;events=logged;data=record;position=record.archive.start;el('role').value='admin'
+ el('title').textContent=record.archive.title||'本局回放';el('seek').max=record.archive.end-record.archive.start
+ for(const id of ['download','role','seek','play','locate','jump'])el(id).disabled=false
+ switchRole();map.fitBounds(district);note('')
+}
+function optionsFor(v){return (Array.isArray(v?.actions)?v.actions:[]).map(a=>Array.isArray(a)?a[1]:a.title).filter(x=>typeof x==='string')}
+function showView(v){
+ symbols.clearLayers()
+ for(const a of v?.actors||[]){if(!validPoint(a.p))continue
+  const stale=!isSolo&&Number.isFinite(a.time)&&position-a.time>20000
+  if(stale&&role()==='guard'&&!a.own)continue
+  const dot=L.circleMarker(a.p,{radius:a.own?8:6,weight:2,color:a.own?'#fff':'#394138',fillColor:/^#[0-9a-f]{3,8}$/i.test(a.color)?a.color:'#687c6a',fillOpacity:stale ? 0.35 : 0.95}).addTo(symbols)
+  if(a.label||stale){const tag=document.createElement('span');tag.textContent=[a.label,stale?'定位逾時':''].filter(Boolean).join(' · ');dot.bindTooltip(tag,{permanent:!!a.label,direction:'top'})}
+ }
+ for(const dest of v?.targets||[]){if(!Array.isArray(dest)||!validPoint(dest[0]))continue
+  const tag=document.createElement('span');tag.textContent=dest[1];L.circleMarker(dest[0],{radius:4,weight:1,color:'#797b62'}).addTo(symbols).bindTooltip(tag,{permanent:true,direction:'bottom'})
+ }
+ el('task').textContent=v?.task||'此刻沒有已記錄的提示'
+ el('info').textContent=Array.isArray(v?.info)?v.info.join(' · '):''
+ el('options').replaceChildren(...optionsFor(v).map(x=>{const li=document.createElement('li');li.textContent=x;return li}))
+}
+function sessionClock(t){
+ const start=data.archive.gameStart??data.archive.start
+ return (t<start?'−':'')+elapsed(Math.abs(t-start))
+}
+function draw(){
+ const r=role(),idx=lastAt(views[r],position),v=views[r][idx]?.v
+ const stale=(v?.actors||[]).map(a=>Number.isFinite(a.time)&&position-a.time>20000).join(',')
+ const kind=v?.settlement?(Number.isFinite(v.victoryAt)&&position-v.victoryAt<victoryDuration&&position<data.archive.end?'victory':'settlement'):'';
+ const sig=r+':'+idx+':'+stale+':'+kind
+ if(sig!==lastPaint){
+  showView(v);lastPaint=sig;
+  const ending=el('replay-ending');ending.hidden=!kind;
+  if(kind){ending.dataset.ending=kind;renderEnding(ending,v.settlement,kind)}
+ }
+ const n=lastAt(events[r],position)
+ if(lastLog!==r+':'+n){el('log').replaceChildren()
+  for(let i=n;i>=0&&i>n-8;i--){const e=events[r][i],btn=document.createElement('button'),stamp=document.createElement('time');stamp.textContent=sessionClock(e.t);btn.append(stamp,document.createTextNode(e.text));btn.onclick=()=>seek(e.t);el('log').append(btn)}
+  if(n<0)el('log').textContent='尚無事件';lastLog=r+':'+n}
+ el('elapsed').textContent=sessionClock(position);el('hk').textContent=clock.format(position);el('seek').value=position-data.archive.start
+}
+function seek(t){position=Math.max(data.archive.start,Math.min(data.archive.end,t));wall=performance.now();draw()}
+function switchRole(){const list=events[role()];const menu=document.createDocumentFragment();menu.append(new Option('跳至事件…',''));list.forEach((e,i)=>menu.append(new Option(sessionClock(e.t)+'　'+e.text,i)));el('jump').replaceChildren(menu);lastPaint=lastLog='';draw()}
+function step(now){if(!playing)return;position=Math.min(data.archive.end,position+(now-wall)*parseFloat(el('speed').value));wall=now;draw();if(position>=data.archive.end)stop();else animation=requestAnimationFrame(step)}
+el('role').onchange=switchRole
+el('jump').onchange=()=>{if(el('jump').value!=='')seek(events[role()][Number(el('jump').value)].t);el('jump').value=''}
+el('seek').oninput=()=>seek(data.archive.start+Number(el('seek').value))
+el('play').onclick=()=>{if(playing){stop();return}if(position===data.archive.end)seek(data.archive.start);playing=true;wall=performance.now();el('play').textContent='暫停';animation=requestAnimationFrame(step)}
+el('locate').onclick=()=>{const points=symbols.getLayers().map(l=>l.getLatLng());map.fitBounds(points.length?L.latLngBounds(points):district,{padding:[35,35],maxZoom:17})}
+el('download').onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='二線關-'+(data.archive.code||'回放')+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+el('file').onchange=async e=>{const file=e.target.files[0],n=++loadID;if(!file)return;try{const parsed=JSON.parse(await file.text());if(n===loadID)load(parsed)}catch(err){note('無法開啟回放檔：'+err.message)}e.target.value=''}
+const id=new URLSearchParams(location.search).get('id')
+if(id){const n=++loadID;note('正在讀取本局記錄…');try{const store=await import(document.body.dataset.store==='solo'?'./solo-record.mjs':'./live-record.mjs');const record=await store.readReplay(id);if(n===loadID)load(record)}catch(err){if(n===loadID)note('無法讀取本局：'+err.message)}}
