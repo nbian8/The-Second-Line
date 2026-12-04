@@ -72,13 +72,13 @@ function playerResult(game, role, outcome, end) {
     [title,closing] = ({
       '守約送達': ['你守約送達','你把人送到了約定的地方。'],
       '收入達標': ['你的收入達標','一筆一筆，你完成了這一局的收入目標。'],
-      '出賣乘客': ['你收下了賄賂','你收下那筆錢，也承認了載客。'],
+      '出賣乘客': ['你收下 50 元，出賣了乘客','你收下那筆錢，也承認了載客。'],
       '訂單失敗': ['載客訂單未完成','這趟訂單在送達前就結束了。'],
       '中途終止': ['載客訂單中途終止','乘客中途離車，這趟訂單到此為止。']
     })[game.result] || ['你的行車記錄','這一局的行程到此結束。'];
     if (game.rides > 0) money('關外車費收入',game.rides);
     if (game.fees > 0) money('關內接應收入',game.fees);
-    if (game.bribes > 0) money('賄賂收入',game.bribes);
+    if (game.bribes > 0) money('聯防支付的款項',game.bribes);
     if (game.job === 'cargo') {
       count('已交貨',game.cargo);
       money('貨運收入',Number.isFinite(game.cargo)?game.cargo*20:0);

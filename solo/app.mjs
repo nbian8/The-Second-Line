@@ -1,3 +1,4 @@
+import {offerWording} from '../offer-wording.mjs'
 import {settlement} from './settlement.mjs?v=3'
 import {createEnding} from './ending.mjs?v=2'
 import {migrateTaxi,names,roles,pts,labels,cargoTargets,cargoProgress,driverCargoTask,canOfferBribe,canShowPortToDriver,starts,fresh,dist,visible,tick,options,act,move,setPin,side} from './rules.mjs?v=4'
@@ -139,7 +140,7 @@ function hint(role){
   if(s.phase==='setup'&&role==='waiting')return '已進房，等候管理員分配角色'
   if(s.phase==='setup')return start[role]?'前往'+start[role]+'，等待開局':'等待角色就位'
   if(role==='guard')return g.port?'男孩已進入交付區，請停止追捕。':g.review?'已交管理員裁定，尚未確認抓獲。':'巡查關內，靠近可疑定位點後可查驗。'
-  if(role==='driver'&&r==='driver'&&g.bribe&&canOfferBribe(g))return '聯防提出 50 元賄賂，等待你的決定'
+  if(role==='driver'&&r==='driver'&&g.bribe&&canOfferBribe(g))return '聯防向你開價 50 元，等待你的決定'
   if(g.route==='taxi'&&!g.inside.boy&&g.board.includes(role)&&g.board.length<3)return '你已確認同車（'+g.board.length+'/3），等待同行者。三人確認後才結算車費。'
   if(g.port&&role==='boy')return '追捕已結束。請繼續前往「抵港確認區」，抵達後通關。'
   if(g.port&&role==='worker')return '男孩已到口岸。'
@@ -212,7 +213,7 @@ function seatActions(role,actions){return role==='driver'&&s.bribe&&canOfferBrib
 function seatPrompt(role,actions,identity){
  const bribe=role==='driver'&&!s.end&&!paused&&s.bribe&&canOfferBribe(s)
  const delivery=role==='boy'&&s.port&&!s.end&&!paused
- const title=identity?'你是'+titles[role]:s.end?'本局結束':bribe?'聯防提出 50 元賄賂':delivery?'已抵達交付區，追捕結束':titles[role]+' · 當前任務'
+ const title=identity?'你是'+titles[role]:s.end?'本局結束':bribe?'聯防向你開價 50 元':delivery?'已抵達交付區，追捕結束':titles[role]+' · 當前任務'
  const body=identity?identityCards[role]:bribe?'聯防要求你承認載客。收下 50 元，男孩會失去司機庇護；拒絕，則繼續守約送他到交付區。':delivery?'請繼續前往地圖上的「抵港確認區」。抵達後才算通關，倒數仍在繼續。':hint(role)
  const buttons=identity?[s.phase==='setup'?'我知道了，查看起點':'查看當前任務']:seatActions(role,actions).map(o=>o.id==='review'?'現場復核':o.title)
  if(!identity&&role==='driver'&&!s.end&&!paused){
@@ -265,7 +266,7 @@ $('showEnding').onclick=()=>showResult('admin')
 $('pushSeat').onclick=()=>{forcedSeat=$('view').value;knownIdentity.add(forcedSeat);seatKey='';render();capture();$('seatCard').scrollIntoView({block:'nearest'})}
 $('sendOffer').onclick=()=>{
  if(s.phase!=='play'||!canOfferBribe(s)||s.bribe)return
- checkpoint();s.bribe=true;$('view').value='driver';knownIdentity.add('driver');forcedSeat='';save();capture('司機收到聯防的賄賂選擇','driver');render()
+ checkpoint();s.bribe=true;$('view').value='driver';knownIdentity.add('driver');forcedSeat='';save();capture('聯防向司機開價 50 元','driver');render()
 }
 $('offerAccept').onclick=()=>run('driver','bribe')
 $('offerReject').onclick=()=>run('driver','hide')
@@ -308,7 +309,7 @@ function render(){
   s.recap.guardFirstFix=s.sec
   save()
  }
- let logs=JSON.stringify(s.log);if(logs!==locKey){locKey=logs;$('log').replaceChildren(...s.log.map(([t,msg])=>{let l=document.createElement('li');let tm=document.createElement('time');tm.textContent=fmt(t);l.append(tm,document.createTextNode(msg));return l}))}
+ let logs=JSON.stringify(s.log);if(logs!==locKey){locKey=logs;$('log').replaceChildren(...s.log.map(([t,msg])=>{let l=document.createElement('li');let tm=document.createElement('time');tm.textContent=fmt(t);l.append(tm,document.createTextNode(offerWording(msg)));return l}))}
 }
 $('proceed').onclick=async()=>{try{await callback?.();$('confirm').close()}catch{flash('照片無法讀取，請重新選擇或不附照片提交');$('confirm').close()}}
 $('cancel').onclick=()=>$('confirm').close()

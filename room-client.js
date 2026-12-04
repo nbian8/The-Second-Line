@@ -1,3 +1,4 @@
+import {offerWording} from './offer-wording.mjs'
 import {createEnding} from './ending.mjs?v=2'
 'use strict';
 const api='https://second-line-live.stormylotus11.chatgpt.site/room';
@@ -244,7 +245,7 @@ function staffPanel(v){
  for(const b of staff.querySelectorAll('[data-id]')){const m=v.roster.find(x=>x.id===b.dataset.id);b.textContent=describe(m)}
  const log=staff.querySelector('.events'),last=v.log?.map(e=>e.t+e.line).join('|')||'';
  log.hidden=!last;
- if(log.dataset.last!==last){log.dataset.last=last;log.querySelector('div').replaceChildren(...(v.log||[]).map(e=>{const p=document.createElement('p');p.textContent=new Date(e.t).toLocaleTimeString()+'　'+e.line;return p}))}
+ if(log.dataset.last!==last){log.dataset.last=last;log.querySelector('div').replaceChildren(...(v.log||[]).map(e=>{const p=document.createElement('p');p.textContent=new Date(e.t).toLocaleTimeString()+'　'+offerWording(e.line);return p}))}
  if(chosenPlayer){const m=v.roster.find(x=>x.id===chosenPlayer);if(m)$('detail').textContent=describe(m)}
  if(reviewMode&&!v.review)$('decision').close()
 }
@@ -282,7 +283,7 @@ function driverNotice(v){
  if(presentedOffer===key||document.querySelector('dialog[open]'))return
  presentedOffer=key
  dialog.dataset.offer='bribe'
- details('聯防提出 50 元賄賂','聯防要求你承認載客。收下 50 元，男孩會失去司機庇護；拒絕，則繼續守約送他到交付區。',v.actions.filter(([id])=>id==='bribe'||id==='hide').map(([id,label])=>[label,()=>{dialog.close();act(id)}]));$('back').textContent='稍後決定'
+ details('聯防向你開價 50 元','聯防要求你承認載客。收下 50 元，男孩會失去司機庇護；拒絕，則繼續守約送他到交付區。',v.actions.filter(([id])=>id==='bribe'||id==='hide').map(([id,label])=>[label,()=>{dialog.close();act(id)}]));$('back').textContent='稍後決定'
 }
 $('decision').addEventListener('close',()=>{delete $('decision').dataset.offer})
 

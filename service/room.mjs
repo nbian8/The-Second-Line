@@ -98,7 +98,7 @@ function snapshot(s,m,t){
  const paused=!s.end&&s.pausedAt!=null
  const actions=(paused?[]:options(g)).filter(o=>o.r===r&&o.ok&&!['begin','ready','approve','dismiss'].includes(o.id))
  if(r==='admin'&&s.started&&!s.end)actions.unshift({id:paused?'resume':'pause',title:paused?'繼續遊戲':'暫停遊戲'})
- if(r==='admin'&&s.started&&!s.end&&canOfferBribe(g)&&!g.bribe)actions.push({id:'offerBribe',title:'向司機發出賄賂選擇'})
+ if(r==='admin'&&s.started&&!s.end&&canOfferBribe(g)&&!g.bribe)actions.push({id:'offerBribe',title:'向司機開價 50 元'})
  if(r==='admin'&&s.end==='五米內抓獲男孩'&&g.catchUndo)actions.push({id:'undoAutoCatch',title:'撤銷自動抓捕，恢復遊戲'})
  const stage=role=>{
   if(paused)return '遊戲已暫停 · 等候管理員繼續'
@@ -110,7 +110,7 @@ function snapshot(s,m,t){
   if(!s.started&&role==='waiting')return '已進房，等候管理員分配角色'
   if(!s.started)return start[role]?'前往'+start[role]+'，等待開局':'等待角色就位'
   if(role==='guard')return g.port?'男孩已進入交付區，請停止追捕。':g.review?'已交管理員裁定，尚未確認抓獲。':'巡查關內，靠近可疑定位點後可查驗。'
-  if(role==='driver'&&r==='driver'&&g.bribe)return '聯防提出 50 元賄賂，等待你的決定'
+  if(role==='driver'&&r==='driver'&&g.bribe)return '聯防向你開價 50 元，等待你的決定'
   if(g.route==='taxi'&&!g.inside.boy&&g.board.includes(role)&&g.board.length<3)return '你已確認同車（'+g.board.length+'/3），等待同行者。三人確認後才結算車費。'
   if(g.port&&role==='boy')return '追捕已結束。請繼續前往「抵港確認區」，抵達後通關。'
   if(g.port&&role==='worker')return '男孩已到口岸。'

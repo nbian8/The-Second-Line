@@ -88,7 +88,7 @@ function sync(s){
  if(s.phase!=='play')return
  if(s.on&&!s.manualCover&&!togetherOnFoot(s)){s.coverMessage='你們已分開，庇護已暫停，餘時保留。';s.on=false;s.coverConsent={};log(s,'兩人已分開，工人庇護暫停')}
  if(s.sec>=7200){end(s,'時間耗盡');return}
- if(canOfferBribe(s)&&!s.bribe&&dist(s.pos.guard,s.pos.driver)<=1000){s.bribe=true;log(s,'司機收到聯防的賄賂選擇')}
+ if(canOfferBribe(s)&&!s.bribe&&dist(s.pos.guard,s.pos.driver)<=1000){s.bribe=true;log(s,'聯防向司機開價 50 元')}
  if(s.inside.boy&&(s.route!=='split'||s.reunited)&&!s.port&&(!s.passengers.includes('boy')||dist(s.pos.driver,s.pos.boy)<=45)&&near(s,'boy',pts.port)){arrivePort(s,dist(s.pos.driver,s.pos.boy)<=45)}
  if(s.port&&near(s,'boy',pts.hk))end(s,'男孩成功抵港')
  const separation=dist(s.pos.guard,s.pos.boy)

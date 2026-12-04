@@ -1,3 +1,4 @@
+import {offerWording, offerFields} from '../offer-wording.mjs'
 import {renderEnding,victoryDuration} from './ending.mjs?v=2'
 const el=id=>document.getElementById(id)
 const roles=['admin','boy','worker','driver','guard']
@@ -69,11 +70,11 @@ function load(record){
   for(const e of frame.events||[]){
    if(e.screen&&roles.includes(e.screenRole)&&Number.isFinite(e.shownAt))seen[e.screenRole].push({t:e.shownAt,screen:e.screen})
   }
-  for(const e of frame.events||[])if(typeof e?.text==='string'&&Array.isArray(e.roles))for(const r of roles)if(e.roles.includes(r))logged[r].push({t:e.screen&&Number.isFinite(e.shownAt)?e.shownAt:frame.t,text:e.text})
+  for(const e of frame.events||[])if(typeof e?.text==='string'&&Array.isArray(e.roles))for(const r of roles)if(e.roles.includes(r))logged[r].push({t:e.screen&&Number.isFinite(e.shownAt)?e.shownAt:frame.t,text:offerWording(e.text)})
  }
  for(const r of roles){seen[r].sort((a,b)=>a.t-b.t);logged[r].sort((a,b)=>a.t-b.t)}
  screens=seen;stop();isSolo=record.archive.mode==='solo'||(record.archive.players||[]).some(p=>typeof p==='string');reveals=isSolo?[]:dropOffs(record);views=projected;events=logged;data=record;position=record.archive.start;el('role').value='admin'
- el('title').textContent=record.archive.title||'本局回放';el('seek').max=record.archive.end-record.archive.start
+ el('title').textContent=offerWording(record.archive.title)||'本局回放';el('seek').max=record.archive.end-record.archive.start
  for(const id of ['download','role','seek','play','locate','jump'])el(id).disabled=false
  switchRole();atlas?.overview();note('')
 }
@@ -113,9 +114,9 @@ function showView(v,reveal){
    L.marker(dest[0],{icon:L.divIcon({className:'sq',iconSize:[8,8]}),interactive:false}).addTo(symbols).bindTooltip(tag,{permanent:true,direction:'top'})
   }
  }
- el('task').textContent=v?.task||'此刻沒有已記錄的提示'
- el('info').textContent=Array.isArray(v?.info)?v.info.join(' · '):''
- el('options').replaceChildren(...optionsFor(v).map(x=>{const li=document.createElement('li');li.textContent=x;return li}))
+ el('task').textContent=offerWording(v?.task)||'此刻沒有已記錄的提示'
+ el('info').textContent=Array.isArray(v?.info)?offerWording(v.info.join(' · ')):''
+ el('options').replaceChildren(...optionsFor(v).map(x=>{const li=document.createElement('li');li.textContent=offerWording(x);return li}))
 }
 function sessionClock(t){
  const start=data.archive.gameStart??data.archive.start
@@ -124,7 +125,7 @@ function sessionClock(t){
 function draw(){
  const r=role(),idx=lastAt(views[r],position),v=views[r][idx]?.v
  const stale=(v?.actors||[]).map(a=>Number.isFinite(a.time)&&position-a.time>20000).join(',')
- const si=lastAt(screens[r],position),item=isSolo&&v?.screen?{t:views[r][idx].t,screen:v.screen}:screens[r][si],screen=item?.screen
+ const si=lastAt(screens[r],position),item=isSolo&&v?.screen?{t:views[r][idx].t,screen:v.screen}:screens[r][si],screen=offerFields(item?.screen)
  const beat=r==='guard'?reveals[lastAt(reveals,position)]:null
  const reveal=beat&&(beat.persistent||position-beat.t<5000)?beat:null
  const projectedEnding = v?.settlement && (isSolo || r === 'admin');
@@ -137,7 +138,7 @@ function draw(){
   const ending=el('replay-ending');
   if (ending) {
    ending.hidden=!(kind==='victory'||kind==='settlement'&&v?.settlement);
-   if(!ending.hidden){ending.dataset.ending=kind;renderEnding(ending,v?.settlement,kind)}
+   if(!ending.hidden){ending.dataset.ending=kind;renderEnding(ending,offerFields(v?.settlement),kind)}
   }
   el('screen-label').textContent=screen?'當時顯示的畫面':'當時的提示'
   if(screen){
