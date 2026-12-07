@@ -88,7 +88,7 @@ function sync(s){
  if(s.phase!=='play')return
  if(s.on&&!s.manualCover&&!togetherOnFoot(s)){s.coverMessage='你們已分開，庇護已暫停，餘時保留。';s.on=false;s.coverConsent={};log(s,'兩人已分開，工人庇護暫停')}
  if(s.sec>=7200){end(s,'時間耗盡');return}
- if(canOfferBribe(s)&&!s.bribe&&dist(s.pos.guard,s.pos.driver)<=1000){s.bribe=true;log(s,'聯防向司機開價 50 元')}
+ if(canOfferBribe(s)&&!s.bribe&&dist(s.pos.guard,s.pos.driver)<=1000){s.bribe=true;log(s,'聯防試圖用 50 元收買司機')}
  if(s.inside.boy&&(s.route!=='split'||s.reunited)&&!s.port&&(!s.passengers.includes('boy')||dist(s.pos.driver,s.pos.boy)<=45)&&near(s,'boy',pts.port)){arrivePort(s,dist(s.pos.driver,s.pos.boy)<=45)}
  if(s.port&&near(s,'boy',pts.hk))end(s,'男孩成功抵港')
  const separation=dist(s.pos.guard,s.pos.boy)
@@ -195,7 +195,7 @@ export function options(s,manual=false){
  add('driver','cancel','取消此次上車',()=>{s.boarding=[];s.confirm=[]})
  }}
  if(s.inside.boy&&s.route!=='taxi')for(const r of s.passengers)add(r,'exit',r==='worker'?'下車掩護':'離開出租車',()=>{s.passengers=s.passengers.filter(k=>k!==r);log(s,names[r]+(r==='boy'?'已離車，隨車庇護結束，恢復獨自行動及工人庇護判定':'下車掩護，恢復自身定位'))})
- if(canOfferBribe(s)&&(s.bribe||manual)){add('driver','bribe','收下 50 元，承認載客',()=>{s.bribe=false;s.answered=true;s.cash.guard-=50;s.cash.driver+=50;s.bribes=50;s.result='出賣乘客'});add('driver','hide','拒絕並守約',()=>{s.bribe=false;s.answered=true})}
+ if(canOfferBribe(s)&&(s.bribe||manual)){add('driver','bribe','收下 50 元，透露男孩在車上',()=>{s.bribe=false;s.answered=true;s.cash.guard-=50;s.cash.driver+=50;s.bribes=50;s.result='出賣乘客'});add('driver','hide','拒絕，繼續送男孩',()=>{s.bribe=false;s.answered=true})}
  if(manual){
   if(!s.inside.boy){
    if(s.route==='pair'||s.route==='split'&&s.pin)add('boy','wireCross','確認翻網入關',()=>crossWire(s,s.route==='pair'))

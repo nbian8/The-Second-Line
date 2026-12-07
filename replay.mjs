@@ -1,4 +1,4 @@
-import {offerWording, offerFields} from './offer-wording.mjs'
+import {offerWording, offerFields} from './offer-wording.mjs?v=2'
 import {renderEnding,victoryDuration} from './ending.mjs?v=2'
 const el=id=>document.getElementById(id)
 const roles=['admin','boy','worker','driver','guard']
@@ -35,10 +35,10 @@ function dropOffs(record){
  const result=[]
  let contracted=false,deliveredAt=null,lastFix=null,fixTime=-Infinity
  for(const f of record.frames){
-  const lines=(f.events||[]).filter(e=>!e.screen).map(e=>e.text)
+  const lines=(f.events||[]).filter(e=>!e.screen).map(e=>offerWording(e.text))
   if(lines.includes('三人同車入關，守約庇護生效')||f.views?.driver?.task==='送男孩到福田口岸交付區')contracted=true
   const drop=lines.some(line=>/^(?:男孩選擇「(?:離開出租車|確認下車|exit)」|男孩 · (?:離開出租車|確認下車))$/.test(line))
-  const betrayal=contracted&&lines.some(line=>['司機選擇「收下 50 元，承認載客」','司機選擇「bribe」','司機 · 收下 50 元，承認載客'].includes(line))
+  const betrayal=contracted&&lines.some(line=>['司機選擇「收下 50 元，透露男孩在車上」','司機選擇「bribe」','司機 · 收下 50 元，透露男孩在車上'].includes(line))
   const delivered=lines.includes('男孩抵達交付區，停止追捕')&&(contracted||/守約送達/.test(f.views?.driver?.task||''))
   for(const [role,view] of Object.entries(f.views||{})){
    if(!['admin','boy','guard'].includes(role))continue
@@ -174,7 +174,7 @@ el('jump').onchange=()=>{if(el('jump').value!=='')seek(events[role()][Number(el(
 el('seek').oninput=()=>seek(data.archive.start+Number(el('seek').value))
 el('play').onclick=()=>{if(playing){stop();return}if(position===data.archive.end)seek(data.archive.start);playing=true;wall=performance.now();el('play').textContent='暫停';animation=requestAnimationFrame(step)}
 el('locate').onclick=()=>{if(!atlas)return;const points=symbols.getLayers().map(l=>l.getLatLng());if(points.length)atlas.map.fitBounds(atlas.L.latLngBounds(points),{padding:[35,35],maxZoom:17});else atlas.overview()}
-el('download').onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='二線關-'+(data.archive.code||'回放')+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+el('download').onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify({...data,frames:data.frames.map(frame=>({...frame,views:offerFields(frame.views),events:offerFields(frame.events)}))})],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='二線關-'+(data.archive.code||'回放')+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 el('file').onchange=async e=>{const file=e.target.files[0],n=++loadID;if(!file)return;try{const parsed=JSON.parse(await file.text());if(n===loadID)load(parsed)}catch(err){note('無法開啟回放檔：'+err.message)}e.target.value=''}
 const id=new URLSearchParams(location.search).get('id')
 if(id){const n=++loadID;note('正在讀取本局記錄…');try{const store=await import(document.body.dataset.store==='solo'?'./solo-record.mjs':'./live-record.mjs');const record=await store.readReplay(id);if(n===loadID)load(record)}catch(err){if(n===loadID)note('無法讀取本局：'+err.message)}}

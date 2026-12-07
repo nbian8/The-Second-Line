@@ -1,4 +1,4 @@
-import {offerWording} from './offer-wording.mjs'
+import {offerWording} from './offer-wording.mjs?v=2'
 import {createEnding} from './ending.mjs?v=2'
 'use strict';
 const api='https://second-line-live.stormylotus11.chatgpt.site/room';
@@ -283,7 +283,7 @@ function driverNotice(v){
  if(presentedOffer===key||document.querySelector('dialog[open]'))return
  presentedOffer=key
  dialog.dataset.offer='bribe'
- details('聯防向你開價 50 元','聯防要求你承認載客。收下 50 元，男孩會失去司機庇護；拒絕，則繼續守約送他到交付區。',v.actions.filter(([id])=>id==='bribe'||id==='hide').map(([id,label])=>[label,()=>{dialog.close();act(id)}]));$('back').textContent='稍後決定'
+ details('聯防想用 50 元收買你','聯防要你透露男孩是否在車上。收下這筆錢，男孩就會失去你的庇護。你也可以拒絕，照約定送他到交付區。',v.actions.filter(([id])=>id==='bribe'||id==='hide').map(([id,label])=>[label,()=>{dialog.close();act(id)}]));$('back').textContent='稍後決定'
 }
 $('decision').addEventListener('close',()=>{delete $('decision').dataset.offer})
 
